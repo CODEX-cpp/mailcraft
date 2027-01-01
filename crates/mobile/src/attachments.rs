@@ -95,6 +95,8 @@ pub struct CalendarFile {
     pub name: String,
     pub events: u32,
     pub tasks: u32,
+    /// The owner's own events that one in the file takes the place of.
+    pub replaced: u32,
 }
 
 fn is_calendar(name: &str, mime: &str) -> bool {
@@ -258,8 +260,13 @@ impl Core {
     pub async fn calendar_file(&self, name: String, bytes: Vec<u8>) -> Result<CalendarFile, CoreError> {
         refuse_unless_calendar(&bytes)?;
         self.call_holding(bytes.len(), move |s| {
-            let (events, tasks) = mailcraft_engine::io::count_calendar(s, &bytes);
-            Ok(CalendarFile { name: opening::file_name_or(tail(&name, LOOKED_AT), CALENDAR_NAME), events: count_of(events), tasks: count_of(tasks) })
+            let holds = mailcraft_engine::io::count_calendar(s, &bytes);
+            Ok(CalendarFile {
+                name: opening::file_name_or(tail(&name, LOOKED_AT), CALENDAR_NAME),
+                events: count_of(holds.events),
+                tasks: count_of(holds.tasks),
+                replaced: count_of(holds.replaced),
+            })
         })
         .await
     }

@@ -40,10 +40,22 @@ internal fun rememberCalendarTab(
         if (read != null && ready) {
             requestTab = Tab.Calendar
             when (read) {
-                is IcsRead.Got -> calendar.askImport(read.file.name, read.file.bytes)
-                else -> calendar.report(texts.t("That file could not be read as a calendar."))
+                is IcsRead.Got -> calendar.askImport(read.file.name, read.file.bytes, onHandled)
+                else -> {
+                    calendar.report(texts.t("That file could not be read as a calendar."))
+                    onHandled()
+                }
             }
-            onHandled()
+        }
+    }
+    val handoff = window?.handoff
+    val turnedAway = handoff?.turnedAway?.collectAsState()?.value == true
+    LaunchedEffect(turnedAway) {
+        if (turnedAway) {
+            calendar.report(
+                texts.t("Another calendar file is waiting for your answer. Open this one again after that."),
+            )
+            handoff?.turnedAwaySaid()
         }
     }
     return CalendarTab(CalendarPane(calendarState, CalendarActions.of(calendar)), requestTab) { requestTab = null }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,7 +93,6 @@ private class FakeBackend : CalendarBackend {
 class CalendarControllerTest {
     private val backend = FakeBackend()
     private val zone: ZoneId = ZoneId.of("Europe/Berlin")
-    private val settled = CompletableDeferred<Unit>()
 
     private fun controller() = CalendarController(
         backend = backend,
@@ -101,7 +101,6 @@ class CalendarControllerTest {
         weekStart = { DayOfWeek.MONDAY },
         now = { NOW },
         texts = EnglishTexts,
-        settle = { settled.await() },
     )
 
     @Test
@@ -347,18 +346,30 @@ class CalendarControllerTest {
     }
 
     @Test
-    fun aSecondFileNeverTakesThePlaceOfAQuestionThatIsUp() {
+    fun aFileWaitsForAnotherQuestionAndIsAnsweredForOnlyByTheOwner() {
         val c = controller()
         val asking = CoroutineScope(Dispatchers.Unconfined)
-        asking.launch { c.askImport("first.ics", ByteArray(1)) }
-        asking.launch { c.askImport("second.ics", ByteArray(2)) }
-        assertEquals("first.ics", (c.state.value.ask as Ask.Import).holds.name)
+        var answered = 0
+        c.delete(detail(), null)
+        val file = ByteArray(1)
+        asking.launch { c.askImport("first.ics", file) { answered += 1 } }
+        assertTrue("it never takes the place of a question that is up", c.state.value.ask is Ask.Delete)
+        c.cancelAsk()
+        val up = c.state.value.ask as Ask.Import
+        assertEquals("first.ics", up.holds.name)
+        // The window is made again and hands over what was not answered for yet.
+        asking.launch { c.askImport("first.ics", file) { answered += 1 } }
+        assertSame(up, c.state.value.ask)
+        assertEquals("kept until the owner answers", 0, answered)
         c.answerAsk(send = null)
-        assertEquals("the yes was for the first alone", listOf("import" to "1"), backend.commands)
-        // The next question waits a moment: a second tap meant for the first one answers nothing.
-        assertNull(c.state.value.ask)
-        settled.complete(Unit)
-        assertEquals("second.ics", (c.state.value.ask as Ask.Import).holds.name)
+        assertNull("asked once", c.state.value.ask)
+        assertEquals(listOf("import" to "1"), backend.commands)
+        assertEquals(1, answered)
+        // A no, and a file with nothing to ask about, are answers too.
+        asking.launch { c.askImport("second.ics", ByteArray(2)) { answered += 1 } }
+        c.cancelAsk()
+        asking.launch { c.askImport("none.ics", ByteArray(0)) { answered += 1 } }
+        assertEquals(3, answered)
         assertEquals(1, backend.commands.size)
     }
 

@@ -258,8 +258,11 @@ internal sealed interface Ask {
     /** Deleting: all of a series or one time of it; and for a meeting organised here, telling the people or not. */
     data class Delete(val detail: EventDetailModel, val occurrence: LocalDate?) : Ask
 
-    /** A calendar file another app handed over: what it [holds], and the very [bytes] a yes is for. */
-    class Import(val holds: IcsLook.Holds, val bytes: ByteArray) : Ask
+    /**
+     * A calendar file another app handed over: what it [holds], and the very [bytes] a yes is for.
+     * [answered] is called when the owner said yes or no.
+     */
+    class Import(val holds: IcsLook.Holds, val bytes: ByteArray, val answered: () -> Unit = {}) : Ask
 }
 
 /** `text` as a JSON string, quoted, with what JSON can't hold escaped. */

@@ -294,6 +294,18 @@ fn a_file_from_another_app_says_what_it_holds_and_adds_nothing_until_it_is_impor
     assert_eq!(block_on(core.calendar_file(String::new(), two.clone().into_bytes())).unwrap().name, "calendar.ics");
     let done = block_on(core.import_calendar_file(two.into_bytes())).unwrap();
     assert_eq!((done.events, done.tasks), (2, 1));
+    // The same file again takes the place of what is here, and the question says so.
+    let (core, _) = core_with(vec![], FakePlatform::new());
+    let again = || block_on(core.calendar_file("a\u{2028}b\u{2029}.ics".into(), ICS.as_bytes().to_vec())).unwrap();
+    assert_eq!((again().events, again().replaced), (1, 0));
+    assert_eq!(again().name, "a_b_.ics", "a name is one line");
+    block_on(core.import_calendar_file(ICS.as_bytes().to_vec())).unwrap();
+    let twice = ICS.replace("END:VCALENDAR", "") + ICS.trim_start_matches("BEGIN:VCALENDAR").trim_start();
+    assert_eq!(again().replaced, 1);
+    let twice = block_on(core.calendar_file("a.ics".into(), twice.into_bytes())).unwrap();
+    assert!(twice.replaced <= 1, "an event is counted once");
+    let other = ICS.replace("SUMMARY:", "ORGANIZER:mailto:zoe@example.net\r\nSUMMARY:");
+    assert_eq!(block_on(core.calendar_file("a.ics".into(), other.into_bytes())).unwrap().replaced, 0, "another organiser's is added beside it");
     // What isn't a calendar by its own bytes is refused by both.
     for not in [b"BEGIN:VCARD\r\nFN:Ada\r\nEND:VCARD\r\n".to_vec(), b"{}".to_vec(), Vec::new(), vec![b' '; 9 << 20]] {
         assert!(matches!(block_on(core.calendar_file("a.ics".into(), not.clone())), Err(CoreError::BadRequest { .. })));

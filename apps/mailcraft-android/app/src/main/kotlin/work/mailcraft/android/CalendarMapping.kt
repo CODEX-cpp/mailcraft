@@ -98,3 +98,13 @@ internal fun importCounts(holds: IcsLook.Holds, texts: Texts): String = listOfNo
     holds.events.takeIf { it > 0 }?.let { texts.tn(it.toULong(), "{n} event", "{n} events") },
     holds.tasks.takeIf { it > 0 }?.let { texts.tn(it.toULong(), "{n} task", "{n} tasks") },
 ).joinToString(" · ")
+
+/** That events of the owner's are replaced, when what a calendar file [holds] would; null when it only adds. */
+internal fun importReplaces(holds: IcsLook.Holds, texts: Texts): String? =
+    holds.replaced.takeIf { it > 0 }?.let {
+        texts.tn(
+            it.toULong(),
+            "It replaces {n} event that is in your calendar now.",
+            "It replaces {n} events that are in your calendar now.",
+        )
+    }

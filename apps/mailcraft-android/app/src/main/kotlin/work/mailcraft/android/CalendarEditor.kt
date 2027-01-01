@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -488,19 +489,13 @@ internal fun AskDialog(texts: Texts, ask: Ask, actions: CalendarActions) {
             emptyList()
         }
         is Ask.Delete -> deleteChoices(texts, ask, actions)
-        is Ask.Import -> texts.t("Import Calendar File") to
-            listOf(texts.t("Import") to { actions.onAnswerAsk(null, false) })
+        is Ask.Import -> return ImportQuestion(texts, ask, actions)
     }
     AlertDialog(
         onDismissRequest = actions.onCancelAsk,
         title = { Text(title) },
         text = {
             Column {
-                if (ask is Ask.Import) {
-                    val question = texts.t("Import the appointments and tasks in {name} into your calendar?")
-                    Text(question.replace("{name}", ask.holds.name))
-                    Text(importCounts(ask.holds, texts), modifier = Modifier.padding(vertical = Small))
-                }
                 buttons.forEach { (label, action) ->
                     TextButton(onClick = action, modifier = Modifier.fillMaxWidth()) { Text(label) }
                 }
@@ -512,6 +507,23 @@ internal fun AskDialog(texts: Texts, ask: Ask, actions: CalendarActions) {
         },
         confirmButton = {},
     )
+}
+
+/** The question before a calendar file from another app is brought in, with what it holds and replaces. */
+@Composable
+private fun ImportQuestion(texts: Texts, ask: Ask.Import, actions: CalendarActions) = key(ask) {
+    OutsideQuestion(
+        texts = texts,
+        title = texts.t("Import Calendar File"),
+        yes = texts.t("Import"),
+        onYes = { actions.onAnswerAsk(null, false) },
+        onNo = actions.onCancelAsk,
+    ) {
+        val question = texts.t("Import the appointments and tasks in {name} into your calendar?")
+        Text(question.replace("{name}", ask.holds.name))
+        Text(importCounts(ask.holds, texts), modifier = Modifier.padding(vertical = Small))
+        importReplaces(ask.holds, texts)?.let { Text(it, modifier = Modifier.padding(bottom = Small)) }
+    }
 }
 
 private fun deleteChoices(

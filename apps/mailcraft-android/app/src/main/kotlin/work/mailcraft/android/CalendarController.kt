@@ -8,7 +8,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -167,7 +166,7 @@ internal interface CalendarBackend {
 
 /** What a calendar file another app handed over holds ([name] is made safe to show), or why it can't be read. */
 internal sealed interface IcsLook {
-    data class Holds(val name: String, val events: Int, val tasks: Int) : IcsLook
+    data class Holds(val name: String, val events: Int, val tasks: Int, val replaced: Int = 0) : IcsLook
 
     data class Refused(val reason: String) : IcsLook
 }
@@ -236,8 +235,6 @@ internal class CalendarController(
     private val weekStart: () -> DayOfWeek,
     private val now: () -> LocalDateTime,
     private val texts: Texts,
-    /** Waits a moment after one question was answered, so that the tap is not taken for the next one's too. */
-    private val settle: suspend () -> Unit = { delay(SETTLE_MS) },
 ) {
     private val _state = MutableStateFlow(CalendarUiState(anchor = now().toLocalDate(), today = now().toLocalDate()))
     val state: StateFlow<CalendarUiState> = _state
@@ -396,14 +393,21 @@ internal class CalendarController(
                 deleteParams(ask.detail.id, ask.occurrence.takeIf { occurrenceOnly }, send),
                 done = CalendarPage.Browse,
             )
-            is Ask.Import -> scope.launch {
-                report(backend.importIcs(ask.bytes), editor = false)
-                refresh()
+            is Ask.Import -> {
+                ask.answered()
+                scope.launch {
+                    report(backend.importIcs(ask.bytes), editor = false)
+                    refresh()
+                }
             }
         }
     }
 
-    fun cancelAsk() = _state.update { it.copy(ask = null) }
+    fun cancelAsk() {
+        val ask = _state.value.ask
+        _state.update { it.copy(ask = null) }
+        if (ask is Ask.Import) ask.answered()
+    }
 
     /** An answer to an invitation: asked first, because the organiser is told only when the owner says so. */
     fun answer(event: CalendarEvent, answer: Answer) {
@@ -417,22 +421,26 @@ internal class CalendarController(
 
     /**
      * A calendar file another app handed over: the owner is asked first ([Ask.Import]), told what it
-     * holds, and nothing of it is brought in without a yes. Returns once the question is up; while
-     * another is, this one waits for it to be answered, and never takes its place under a finger.
+     * holds, and nothing of it is brought in without a yes ([OutsideQuestion] says what is one).
+     * Returns once the question is up; while another is, this one waits for it to be answered. [answered] is
+     * called once the owner answered, or was told why there is nothing to ask. Asked again of the same
+     * bytes (the window was made again), the question that is up stays.
      */
-    suspend fun askImport(name: String, bytes: ByteArray) {
+    suspend fun askImport(name: String, bytes: ByteArray, answered: () -> Unit = {}) {
+        if ((_state.value.ask as? Ask.Import)?.bytes === bytes) return
         val ask = when (val look = backend.lookAtIcs(name, bytes)) {
-            is IcsLook.Refused -> return report(look.reason)
-            is IcsLook.Holds -> Ask.Import(look, bytes)
+            is IcsLook.Refused -> return said(look.reason, answered)
+            is IcsLook.Holds -> Ask.Import(look, bytes, answered)
         }
-        if (ask.holds.events == 0 && ask.holds.tasks == 0) return report(importedNote(0, 0, texts))
+        if (ask.holds.events == 0 && ask.holds.tasks == 0) return said(importedNote(0, 0, texts), answered)
         do {
-            if (_state.value.ask != null) {
-                _state.first { it.ask == null }
-                settle()
-            }
-            val free = _state.value
-        } while (free.ask != null || !_state.compareAndSet(free, free.copy(ask = ask)))
+            val free = _state.first { it.ask == null }
+        } while (!_state.compareAndSet(free, free.copy(ask = ask)))
+    }
+
+    private fun said(what: String, answered: () -> Unit) {
+        report(what)
+        answered()
     }
 
     private fun run(command: String, params: String, done: CalendarPage?) {
@@ -485,8 +493,6 @@ internal class CalendarController(
         }
     }
 }
-
-private const val SETTLE_MS = 500L
 
 /** The Rust core as the controller's backend. */
 internal class CoreCalendarBackend(private val core: Core, private val texts: Texts) : CalendarBackend {
@@ -583,7 +589,9 @@ internal class CoreCalendarBackend(private val core: Core, private val texts: Te
     }
 
     override suspend fun lookAtIcs(name: String, bytes: ByteArray): IcsLook = try {
-        core.calendarFile(name, bytes).let { IcsLook.Holds(it.name, it.events.toInt(), it.tasks.toInt()) }
+        core.calendarFile(name, bytes).let {
+            IcsLook.Holds(it.name, it.events.toInt(), it.tasks.toInt(), it.replaced.toInt())
+        }
     } catch (_: CoreException) {
         IcsLook.Refused(texts.t("That file could not be read as a calendar."))
     }

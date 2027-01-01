@@ -61,6 +61,8 @@ class CalendarMappingTest {
         assertEquals("1 event · 2 tasks", importCounts(IcsLook.Holds("a.ics", 1, 2), EnglishTexts))
         assertEquals("3 events", importCounts(IcsLook.Holds("a.ics", 3, 0), EnglishTexts))
         assertEquals("1 task", importCounts(IcsLook.Holds("a.ics", 0, 1), EnglishTexts))
+        assertNull(importReplaces(IcsLook.Holds("a.ics", 3, 0), EnglishTexts))
+        assertEquals("It replaces 2 events that are in your calendar now.", importReplaces(IcsLook.Holds("a.ics", 3, 0, 2), EnglishTexts))
     }
 
     @Test
