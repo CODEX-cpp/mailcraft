@@ -1468,36 +1468,24 @@ pub(crate) fn is_form(a: &mailcraft_model::Attachment) -> bool {
 /// Whether `f` is what the form `a` of the body was sent as, `data` being its bytes: it came without a
 /// name, and its line ends are the message's.
 fn is_sent_form(a: &mailcraft_model::Attachment, data: &[u8], f: &mailcraft_model::Attachment) -> bool {
-    let lines = |t: &[u8]| lf(t.trim_ascii_end()).map(|b| if b == b'\r' { b'\n' } else { b }).collect::<Vec<u8>>();
+    let lines = |t: &[u8]| lf(t.trim_ascii_end()).collect::<Vec<u8>>();
     (a.name.is_empty() || CALENDAR_FORMS.contains(&a.name.as_str()))
-        && a.mime.len() <= "text/calendar".len().saturating_add(LEFT_OUT)
+        && a.mime.eq_ignore_ascii_case("text/calendar")
         && f.name.is_empty()
         && f.content_id.is_empty()
         && f.mime == "text/calendar"
         && lines(data) == lines(&f.data)
 }
 
-/// The most characters of a file's name, type or `Content-ID` that aren't written: what can't stand in
-/// a header. More would put what was signed out of sight.
-const LEFT_OUT: usize = 2;
-
 /// Whether `a`, a file of the owner's own message, may be the file `f` of what was sent: called, shown
 /// and opened the same, or as `marked`, which is `f` once the window marked the pictures its HTML draws.
 fn written_as(a: &mailcraft_model::Attachment, f: &mailcraft_model::Attachment, marked: &mailcraft_model::Attachment) -> bool {
-    let cleaned = |text: &str, out: fn(char) -> bool| {
-        let kept: String = text.chars().filter(|c| !out(*c)).collect();
-        (text.len().saturating_sub(kept.len()) <= LEFT_OUT).then_some(kept)
-    };
-    if a.size() != f.data.len() {
+    // (To the letter: a character that a header can't hold was left out of what was signed, and a name or
+    // a `Content-ID` that has one isn't the signed one, whoever it is from.)
+    let (name, id, kind) = (&a.name, &a.content_id, a.mime.as_str());
+    if a.size() != f.data.len() || *id != f.content_id {
         return false;
     }
-    let (Some(name), Some(id)) = (
-        cleaned(&a.name, |c| matches!(c, '\r' | '\n' | '\0')),
-        cleaned(&a.content_id, |c| c.is_control() || c.is_whitespace() || matches!(c, '<' | '>')),
-    ) else {
-        return false;
-    };
-    let kind = a.mime.trim();
     // (An attached message that a server might change on the way goes as a file of no type.)
     let message = kind.eq_ignore_ascii_case("message/rfc822");
     let untyped = f.mime == "application/octet-stream";
@@ -1506,9 +1494,7 @@ fn written_as(a: &mailcraft_model::Attachment, f: &mailcraft_model::Attachment, 
     let given =
         || if untyped && message { f.name == "message.eml" } else { ["text/plain", "text/html"].contains(&f.mime.as_str()) && f.name == unnamed() };
     let untyped = untyped && (kind.is_empty() || message && crate::cmd::compose::is_eml(&f.name));
-    a.mime.len().saturating_sub(kind.len()) <= LEFT_OUT
-        && id == f.content_id
-        && (name == f.name || f.name.is_empty() && name == unnamed() || name.is_empty() && given())
+    (*name == f.name || f.name.is_empty() && *name == unnamed() || name.is_empty() && given())
         && [f, marked].iter().any(|f| a.inline == f.inline && (kind.eq_ignore_ascii_case(&f.mime) || untyped))
 }
 

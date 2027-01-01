@@ -893,3 +893,37 @@ fn a_text_part_beside_html_of_a_picture_alone_is_compared() {
         assert!(!whole(d.as_deref()), "{d:?}");
     }
 }
+
+/// A control character in what a file is called, or in the `Content-ID` its picture is found by, isn't
+/// what was signed: a picture so named isn't drawn, and no name is the signed one but that very one.
+#[test]
+fn a_file_named_with_a_character_more_than_was_signed_is_not_signed_whole() {
+    let copy = crlf(&unprotected_of(INVOICE));
+    let mut wrong = Vec::new();
+    for (signed, given) in [
+        ("<logo@example.org>", "<l\rogo@example.org>"),
+        ("<logo@example.org>", "<lo go@example.org>"),
+        ("<logo@example.org>", "<lo\0go@example.org>"),
+        ("filename=\"invoice.pdf\"", "filename=\"inv\roice.pdf\""),
+        ("filename=\"invoice.pdf\"", "filename=\"inv\0oice.pdf\""),
+        ("filename=\"invoice.pdf\"", "filename=\"=?utf-8?Q?inv=0Aoice.pdf?=\""),
+        ("filename=\"logo.png\"", "filename=\"lo\rgo.png\""),
+    ] {
+        assert!(copy.contains(signed));
+        let (d, m) = fetched_as(INVOICE, copy.replace(signed, given));
+        if whole(d.as_deref()) {
+            wrong.push(format!("{given:?}: {:?}", m.attachments.iter().map(|a| (&a.name, &a.content_id)).collect::<Vec<_>>()));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // The same fields folded, in other letters, or in LF lines are those that were signed.
+    for given in [
+        copy.clone(),
+        copy.replace("Content-ID: <logo", "content-id:\r\n\t<logo"),
+        copy.replace("; filename=", ";\r\n filename="),
+        copy.replace("; name=", ";\r\n\tname="),
+    ] {
+        assert!(whole(fetched_as(INVOICE, given.clone()).0.as_deref()), "{given}");
+        assert!(whole(fetched_as(INVOICE, given.replace("\r\n", "\n")).0.as_deref()), "{given}");
+    }
+}

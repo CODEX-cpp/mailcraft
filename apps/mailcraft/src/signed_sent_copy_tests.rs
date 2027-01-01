@@ -440,6 +440,11 @@ fn every_message() -> Vec<(String, Message)> {
     all
 }
 
+/// Signed whole, with a key nobody here looked at.
+fn signed_whole((verdict, why, coverage): (Verdict, Option<Why>, Coverage)) -> bool {
+    (verdict, coverage) == (Verdict::NotVerified, Coverage::Whole) && matches!(why, Some(Why::KeyNotVerified | Why::AddressMismatch))
+}
+
 /// No message of the owner's own is warned about, whoever it is from and whichever version sent it,
 /// before the window marks the pictures its HTML draws and after, nor is the one who gets it.
 #[test]
@@ -453,12 +458,15 @@ fn every_kind_of_message_sent_is_signed_whole_where_it_is_kept_and_where_it_come
             // (Its calendars, when 0.19 kept them in another order than it wrote them in, could have been
             // moved by anybody: that is told of a message that isn't from an address of the owner's.)
             let moved = what.starts_with("an invitation after") || what.starts_with("two invitations") && m.body.html.is_some();
+            // (0.19 kept a name with a line end in it, and a type with spaces around it, otherwise than it
+            // wrote them. What is kept isn't what was signed then: that is told, whoever it is from.)
+            let otherwise = what.starts_with("name \"a\\nb.txt\"") || what.starts_with("type \" ");
             let good = |kept: &str, (verdict, why, coverage): (Verdict, Option<Why>, Coverage)| match kept {
+                "as it came" => signed_whole((verdict, why, coverage)),
+                _ if otherwise => why == Some(Why::NotAsItCame),
                 "from an alias" if moved => why == Some(Why::NotAsItCame),
                 "from an alias" => why == Some(Why::NoPublicKey),
-                _ => {
-                    (verdict, coverage) == (Verdict::NotVerified, Coverage::Whole) && matches!(why, Some(Why::KeyNotVerified | Why::AddressMismatch))
-                }
+                _ => signed_whole((verdict, why, coverage)),
             };
             let mut say = |kept: &str, found| {
                 if !good(kept, found) {
@@ -656,4 +664,19 @@ fn a_forwarded_calendar_file_keeps_its_name() {
     assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified));
     let under = s.mailbox.message(id).unwrap().original.clone().unwrap().data;
     assert_eq!(mailcraft_mime_model::parse_fetched(&under).attachments[0].name, "Kickoff.ics");
+}
+
+/// An invitation sent as a form of the body is the signed one line for line: a CR alone in the place of a
+/// line end is none, whoever the message is from and wherever it is kept.
+#[test]
+fn an_invitation_whose_lines_run_on_is_not_the_signed_one() {
+    let calendar = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nSUMMARY:Rota\r\nEND:VCALENDAR\r\n";
+    let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+    m.attachments = vec![Attachment { inline: true, ..Attachment::new("invite.ics", "text/calendar", calendar.as_bytes().to_vec()) }];
+    for (whose, (mut s, id)) in [("the owner's own", sent(&signed(m.clone()))), ("one that came", received_as_written(&m))] {
+        assert_eq!(result(&mut s, id).1, Some(Why::KeyNotVerified), "{whose}");
+        let file = &mut s.mailbox.message_mut(id).unwrap().attachments[0];
+        file.data = Arc::new(calendar.replace("Rota\r\n", "Rota\r").into_bytes());
+        assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame), "{whose}");
+    }
 }
