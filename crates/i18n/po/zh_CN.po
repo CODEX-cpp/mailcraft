@@ -6316,6 +6316,12 @@ msgid "Dismiss All"
 msgstr "全部关闭"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Kept Mailbox Notice"
+msgstr "关闭已保存邮箱的通知"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"
@@ -6873,6 +6879,12 @@ msgstr "每位发件人都会收到一次包含以下内容的自动回复："
 #, fuzzy
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "每个已勾选发件人的最新邮件说明了退订方式：MailCraft 会先询问。"
+
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "此前，您的邮箱也曾保存到新文件中：{files}。"
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
@@ -8003,6 +8015,12 @@ msgstr "文件夹 {folder}（{n}/{of}）"
 #, fuzzy
 msgid "Folders"
 msgstr "文件夹"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "邮箱旁边的文件夹"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
@@ -10313,6 +10331,12 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "其邮件、附件、设置和记住的登录信息也会一并删除；来自服务器的日历、联系人、任务和工作时间亦然。"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "其名称是指向 {place} 的链接，但那里什么也没有。如果您的邮箱原来在那里，请将文件夹或文件放回。要开始使用新邮箱，请移除该链接。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -11927,6 +11951,12 @@ msgstr "邮箱"
 #, fuzzy
 msgid "Mailbox Encryption"
 msgstr "邮箱加密"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "无法保存到原位置的邮箱也在 MailCraft 的文件夹中，其中可能有您最新的邮件。它们也会被删除。如要保留某个邮箱，请先将其文件以及以该文件命名的文件夹移到别处："
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -14797,7 +14827,7 @@ msgid "OAuth settings"
 msgstr "OAuth 设置"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "确定"
@@ -15296,7 +15326,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "只有您可以在窗口中选择此账户如何签名"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "打开"
@@ -23008,6 +23038,12 @@ msgid "The folder isn't there."
 msgstr "该文件夹不存在。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "在删除邮箱的这些副本时，它们所在的文件夹被移动或替换了。剩余的部分可能包含未加密的邮件。请在该文件夹现在所在的位置查找并删除它们，而不是在取代它的文件夹中："
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."
@@ -23564,6 +23600,12 @@ msgstr "名称是另一个域名。"
 #, fuzzy
 msgid "The name of someone you know."
 msgstr "你认识的人的名字。"
+
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "此邮箱的文件或其所在文件夹的名称现在指向另一个位置，因此没有在那里写入任何内容。邮箱仍在此处打开，所有更改都在。请通过 文件 › 邮箱另存为 以其他名称保存，或将其文件放回原处。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24730,6 +24772,12 @@ msgstr "无法删除测试约会（“MailCraft 连接检查”，日期为一�
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "测试约会已被删除。日历中的其他内容均未被读取或更改。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "副本的正文和附件位于以其命名的文件夹中：请将它们与其文件一起移动。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -27788,6 +27836,12 @@ msgstr "新功能及获取方式："
 #, fuzzy
 msgid "When"
 msgstr "时间"
+
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "When MailCraft last closed, your mailbox couldn't be saved in its place. It was kept as {file}."
+msgstr "上次关闭 MailCraft 时，无法将您的邮箱保存到原位置。它已保存为 {file}。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -31927,6 +31981,12 @@ msgstr "整个系列“{name}”"
 msgid "the event is gone"
 msgstr "日程已不存在"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "无法读取邮箱旁边名称以 .encryption 结尾的文件；未做任何更改：请确认您有权读取该文件，然后重试"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -34185,6 +34245,18 @@ msgid "{folder} couldn't be read from the server"
 msgstr "{folder} 无法从服务器读取"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr "{folder} 是一个链接或文件，而 MailCraft 在该位置存放日历和联系人文档的文件夹，因此不会在那里读取或保存任何内容。请在该位置放回一个文件夹。"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "{folder} 保存着此邮箱邮件的内容，它是一个链接。MailCraft 会继续在那里保存，但不会从中删除任何内容：您删除的内容会留在该文件夹中。若要恢复清理，请关闭 MailCraft，并将文件夹本身移到链接所在的位置。"
+
+#. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
 msgid "{folder}: {done} of {total}"
@@ -34937,6 +35009,13 @@ msgid_plural "{n} changes made here haven't reached the server and will be lost.
 msgstr[0] "此处的 {n} 项更改尚未同步到服务器，将会丢失。"
 
 #. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "{n} 项日历或联系人更改正在等待 MailCraft 从服务器重新读取"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{n} change to contacts isn't on the server yet: it is tried again later"
@@ -35681,7 +35760,7 @@ msgid_plural "{n} pages"
 msgstr[0] "{n} 页"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} part of a message couldn't be read from the mailbox's content folder"
 msgid_plural "{n} parts of messages couldn't be read from the mailbox's content folder"

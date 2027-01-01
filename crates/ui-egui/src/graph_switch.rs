@@ -38,7 +38,7 @@ pub(crate) struct Copying {
     path: std::path::PathBuf,
     /// The mailbox opening the copy was written for ([`mailcraft_engine::Session::openings`]).
     opening: u64,
-    rx: std::sync::mpsc::Receiver<Result<(), String>>,
+    rx: std::sync::mpsc::Receiver<Result<usize, String>>,
 }
 
 /// The account's address, as the page and the status bar name it.
@@ -241,8 +241,8 @@ impl MailApp {
         }
         let whose = address(self, c.account);
         match done {
-            Ok(()) => {
-                self.session.graph_switch_backup = Some((c.account, c.path));
+            Ok(missing) => {
+                self.session.graph_switch_backup = Some((c.account, c.path, missing));
                 if let Err(e) = self.switch_now(c.account, &c.answer) {
                     self.status(e);
                 }
@@ -391,6 +391,11 @@ impl MailApp {
                 "{account} now uses Microsoft Graph, and its mail is downloading again. {n} changes that didn't reach the IMAP server are in the copy of your mailbox from before the switch: {backup}."
             );
             self.status(fmt(&said, &[("account", &whose), ("backup", &backup)]));
+        }
+        // (Beside what was said, not in its place.)
+        if let Some(gaps) = crate::files::copy_not_whole(&said) {
+            let before = self.status_msg.as_ref().map(|(before, ..)| before.trim_end_matches('.').to_string()).unwrap_or_default();
+            self.status(format!("{before}. {gaps}"));
         }
         if let Err(e) = started {
             log::warn!("the first Send/Receive after the switch didn't start: {e}");

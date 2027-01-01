@@ -84,7 +84,10 @@ impl Keep {
     pub(crate) fn open(&self) -> Mailbox {
         match fs::symlink_metadata(&self.path) {
             Ok(_) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Mailbox::with_local_account("", ""),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                mailcraft_engine::store::begin_at(&self.path);
+                return Mailbox::with_local_account("", "");
+            }
             Err(e) => {
                 // The file may be there and can't be looked at now: nothing is written over it
                 // until it can be read or set aside (a restart tries again).

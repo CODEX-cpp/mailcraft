@@ -172,6 +172,16 @@ fn lock_identity(mailbox: &Path) -> PathBuf {
     std::fs::canonicalize(&path).or_else(|_| std::path::absolute(&path)).unwrap_or(path)
 }
 
+/// Take away the file `info` that told later starts of this window, while it says what this one wrote (`told`):
+/// another window's, in a folder that has the name of this one's by now, stays.
+fn tell_no_more(info: &Path, told: &str) {
+    let mut said = String::new();
+    let read = mailcraft_engine::store::open_own(info, |o| o.read(true)).and_then(|f| f.take(told.len() as u64 + 1).read_to_string(&mut said));
+    if read.is_ok() && said == told {
+        let _ = std::fs::remove_file(info);
+    }
+}
+
 impl Guard {
     /// The window to wake when something is handed over.
     pub fn wake(&self, ctx: &egui::Context) {
@@ -193,8 +203,9 @@ impl Guard {
 
     /// The window is closing: later starts have nobody to reach from here on.
     pub fn close(&self) {
-        if let Some(info) = &self.held().info {
-            let _ = std::fs::remove_file(info);
+        let held = self.held();
+        if let (Some(info), Some(told)) = (&held.info, &held.told) {
+            tell_no_more(info, told);
         }
     }
 
@@ -264,8 +275,8 @@ impl Guard {
             }
             _ => None,
         };
-        if let Some(old) = std::mem::replace(&mut held.info, info) {
-            let _ = std::fs::remove_file(old);
+        if let (Some(old), Some(told)) = (std::mem::replace(&mut held.info, info), &held.told) {
+            tell_no_more(&old, told);
         }
         // Keep the old lock only while the index worker can still write to that mailbox.
         if let Some(old) = std::mem::replace(&mut held.open, taken).filter(|(path, _)| Some(path) == retiring) {
@@ -524,7 +535,10 @@ fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Opt
 }
 
 fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), String> {
-    let info = std::fs::read(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
+    // (A plain file of a few lines: neither through a link, nor a pipe, nor without end.)
+    let mut info = Vec::new();
+    let read = mailcraft_engine::store::open_own(info_path, |o| o.read(true)).and_then(|f| f.take(MAX_LINE as u64).read_to_end(&mut info));
+    read.map_err(|e| format!("{}: {e}", info_path.display()))?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let port = info.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or("no port")?;
     let key = info.get("key").and_then(Value::as_str).ok_or("no key")?;

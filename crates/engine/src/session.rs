@@ -1906,10 +1906,11 @@ pub struct Session {
     /// aside unasked, or anybody's asking for it. Never a command's parameter.
     pub(crate) saving: Saving,
     /// A copy of the mailbox the window had the host write off its own thread before switching an
-    /// account to Microsoft Graph (the account, where the copy is): `account.graphSwitch` takes it
+    /// account to Microsoft Graph (the account, where the copy is, and how many
+    /// pieces of content it is without): `account.graphSwitch` takes it
     /// instead of writing one itself ([`crate::cmd::graph_switch::prepare_backup`]). Set only by
     /// the window once the copy is on disk, never by a command's params. Never saved.
-    pub graph_switch_backup: Option<(Id, PathBuf)>,
+    pub graph_switch_backup: Option<(Id, PathBuf, usize)>,
     /// Zimbra accounts may be added and kept in step through a Zimbra server's web service: the
     /// switch for testing, off until a tester has confirmed it on a server of their own. Set by the
     /// host (`MAILCRAFT_ZIMBRA=1`), never by a command's params. Never saved.
@@ -4728,7 +4729,9 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     fn lean_steps(&mut self, id: Id, old: &Arc<Message>) {
         let Some(path) = self.path.clone() else { return };
-        self.revise_step_messages(id, old, |m| if in_memory(m) == 0 { None } else { crate::store::evictable(&path, id, m) });
+        let kept = std::cell::OnceCell::new();
+        let kept = || kept.get_or_init(|| crate::store::KeptNow::of(&path)).as_ref();
+        self.revise_step_messages(id, old, |m| if in_memory(m) == 0 { None } else { crate::store::evictable(kept()?, id, m) });
     }
 
     /// Carry a change to the storage or classification of content into Undo and Redo without
@@ -4884,6 +4887,7 @@ impl Session {
             // letting go changes nothing they count.
             let seen = self.counts_seen.take();
             let counted = self.counts_caught_up(seen);
+            let kept = crate::store::KeptNow::of(&path);
             let mut tries = self.resident.len().min(EVICT_TRIES);
             while self.resident_bytes > self.loaded_budget && tries > 0 {
                 tries -= 1;
@@ -4893,7 +4897,11 @@ impl Session {
                     self.resident_bytes = self.resident_bytes.saturating_sub(bytes);
                     continue;
                 };
-                let lean = if id == keep || self.sel.messages.contains(&id) { None } else { crate::store::evictable(&path, id, m) };
+                let lean = if id == keep || self.sel.messages.contains(&id) {
+                    None
+                } else {
+                    kept.as_ref().and_then(|kept| crate::store::evictable(kept, id, m))
+                };
                 // A search under way has what it is looking for matched first: its body is
                 // about to be named only, and the list reads it after this.
                 // Within what is left of its budget: one it can't say of is left to the list,
@@ -4965,6 +4973,7 @@ impl Session {
             let mut next = from.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
             let mut left = most.max(1);
             let mut stopped = None;
+            let kept = crate::store::KeptNow::of(&path);
             loop {
                 let found = self
                     .mailbox
@@ -4972,7 +4981,7 @@ impl Session {
                     .range((next, std::ops::Bound::Unbounded))
                     // What is selected stays, as the budget's own eviction leaves it.
                     .find(|(id, m)| !keep.contains(id) && !self.sel.messages.contains(id) && may_go(m))
-                    .map(|(id, m)| (*id, crate::store::evictable(&path, *id, m)));
+                    .map(|(id, m)| (*id, kept.as_ref().and_then(|kept| crate::store::evictable(kept, *id, m))));
                 let Some((id, lean)) = found else { break };
                 next = std::ops::Bound::Excluded(id);
                 if let Some(lean) = lean {
@@ -6724,7 +6733,17 @@ impl Session {
         let say = |folder: &std::path::Path| RefusedDocument {
             folder: folder.to_path_buf(),
             said: mailcraft_i18n::fmt(
-                lang.t("The calendar and contacts documents in {folder} couldn't all be removed."),
+                if crate::store::is_content_folder(folder) {
+                    lang.t(
+                        "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is.",
+                    )
+                } else if crate::dav_raw::is_no_folder(folder) {
+                    lang.t(
+                        "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place.",
+                    )
+                } else {
+                    lang.t("The calendar and contacts documents in {folder} couldn't all be removed.")
+                },
                 &[("folder", &folder.display().to_string())],
             ),
         };

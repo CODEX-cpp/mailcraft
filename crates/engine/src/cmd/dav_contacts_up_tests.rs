@@ -2166,3 +2166,7 @@ fn a_server_put_away_tells_of_contacts_and_events_that_waited() {
     assert_eq!((&answer["lost"], &answer["notDeleted"]), (&json!([]), &json!(["Termin"])));
     assert_eq!(answer["messages"].as_array().map(Vec::len), Some(1), "{answer}");
 }
+
+#[cfg(unix)]
+#[path = "dav_linked_cards_tests.rs"]
+mod linked;

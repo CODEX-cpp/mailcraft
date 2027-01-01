@@ -434,10 +434,20 @@ pub(crate) fn copy_not_whole(v: &Value) -> Option<String> {
             "{n} messages still to be sent or uploaded are held back in the copy"
         )
     });
-    match (missing, held) {
-        (Some(missing), Some(held)) => Some(format!("{missing}. {held}")),
-        (missing, held) => missing.or(held),
-    }
+    let waiting = n("waiting").and_then(|n| waits_again(usize::try_from(n).unwrap_or(usize::MAX)));
+    let said: Vec<String> = [missing, held, waiting].into_iter().flatten().collect();
+    (!said.is_empty()).then(|| said.join(". "))
+}
+
+/// What is said of `n` changes whose server document couldn't come along to where the mailbox is kept now.
+pub(crate) fn waits_again(n: usize) -> Option<String> {
+    (n > 0).then(|| {
+        tln!(
+            n,
+            "{n} change to a calendar or contact waits until MailCraft has read it from its server again",
+            "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+        )
+    })
 }
 
 /// The largest file imported in the browser: read whole, it is in the page's memory (4 GB at the

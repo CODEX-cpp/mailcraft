@@ -370,6 +370,32 @@ fn a_start_through_a_link_is_handed_to_the_window_that_has_the_file() {
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
 
+/// Links left at the names of the lock and of the `.instance` file, in a folder somebody else can
+/// write: the window starts, and what they lead to is neither made, written
+/// nor removed, when it starts or when it closes.
+#[cfg(unix)]
+#[test]
+fn links_left_at_the_windows_own_names_are_not_followed() {
+    let mailbox = temp_mailbox("planted");
+    let dir = mailbox.parent().unwrap().to_path_buf();
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let (notes, missing) = (home.join("notes.txt"), home.join("not-there"));
+    std::fs::write(&notes, b"the owner's own notes").unwrap();
+    for target in [&notes, &missing] {
+        for name in ["lock", "instance"] {
+            let at = beside(&mailbox, name);
+            let _ = std::fs::remove_file(&at);
+            std::os::unix::fs::symlink(target, &at).unwrap();
+            drop(first_of(start(&mailbox, &[])));
+            assert_eq!(std::fs::read(&notes).unwrap(), b"the owner's own notes", "{name}");
+            assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1, "{name}: nothing is made where the link leads");
+            let _ = std::fs::remove_file(&at);
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// #514: a GetURL Apple event's link opens only when it is a `mailto:` link that a later start's
 /// would pass; every other scheme, a file's address and a path among them, is dropped.
 #[test]
@@ -395,17 +421,15 @@ fn a_link_from_the_system_is_a_mailto_link_or_nothing() {
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
 
-#[cfg(unix)]
 #[test]
 fn the_previous_mailbox_stays_locked_until_its_index_worker_exits() {
-    use mailcraft_engine::{Session, mailbox_lock, store};
+    use mailcraft_engine::{Session, mailbox_lock};
     use mailcraft_model::Mailbox;
 
     let previous = temp_mailbox("retiring-index");
     let current = previous.with_file_name("current.mailcraft");
     let guard = first_of(start(&previous, &[]));
-    let fifo = store::words_file(&previous);
-    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    let go_on = mailcraft_engine::test_support::hold_word_index(&previous);
 
     let mut session = Session::new(Mailbox::with_local_account("Avery", "avery@example.org"));
     session.index_words = true;
@@ -421,7 +445,7 @@ fn the_previous_mailbox_stays_locked_until_its_index_worker_exits() {
     let current_locked = mailbox_lock::lock(&current).is_err();
 
     // Release the old reader before asserting, so a failure can drop the session.
-    std::fs::OpenOptions::new().write(true).open(&fifo).unwrap();
+    go_on.send(()).unwrap();
     session.wait_for_word_index();
     guard.follow_mailbox(&mut session, &ctx);
     let previous_released = mailbox_lock::lock(&previous).is_ok_and(|lock| lock.is_some());
@@ -672,4 +696,57 @@ fn unchanged_mailbox_paths_do_not_need_another_lock_lookup() {
     drop(guard);
     let _ = std::fs::remove_dir_all(previous.parent().unwrap());
     assert_eq!(before, after, "no additional lock identity lookups on unchanged frames");
+}
+
+/// The window tells later starts of itself beside its mailbox: closing, or going on to another mailbox, it takes away
+/// what it wrote there and not what another window did, in a folder that has the name of its own by then.
+#[cfg(unix)]
+#[test]
+fn what_another_window_tells_of_itself_stays() {
+    for closes in [true, false] {
+        let mailbox = temp_mailbox(if closes { "others-close" } else { "others-follow" });
+        let dir = mailbox.parent().unwrap().to_path_buf();
+        let (mine, theirs) = (dir.join("mine"), dir.join("theirs"));
+        for d in [&mine, &theirs] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let guard = first_of(start(&mine.join("m.mailcraft"), &[]));
+        assert!(mine.join("m.mailcraft.instance").is_file());
+        std::fs::write(theirs.join("m.mailcraft.instance"), "another window").unwrap();
+        std::fs::rename(&mine, dir.join("mine (old)")).unwrap();
+        std::os::unix::fs::symlink(&theirs, &mine).unwrap();
+        if closes {
+            guard.close();
+        } else {
+            let other = dir.join("other.mailcraft");
+            assert!(guard.claimer().claim(&other));
+            guard.follow(Some(&other), None);
+            assert!(beside(&other, "instance").is_file());
+            guard.close();
+            assert!(!beside(&other, "instance").exists(), "its own goes");
+        }
+        assert_eq!(std::fs::read(theirs.join("m.mailcraft.instance")).unwrap(), b"another window");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// What tells of the first window is read from a plain file alone: a pipe keeps nobody waiting, a link isn't followed.
+#[cfg(unix)]
+#[test]
+fn what_tells_of_a_window_is_read_from_a_plain_file() {
+    let mailbox = temp_mailbox("info");
+    let dir = mailbox.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let (theirs, linked, pipe) = (dir.join("theirs"), dir.join("linked"), dir.join("pipe"));
+    std::fs::write(&theirs, r#"{"port": 0, "key": "k"}"#).unwrap();
+    std::os::unix::fs::symlink(&theirs, &linked).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send([theirs, linked, pipe].map(|at| try_hand_over(&at, &[], None, &mut false).unwrap_err()));
+    });
+    let [plain, linked, pipe] = rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(plain, "no port", "it was read");
+    assert!(linked != "no port" && pipe != "no port", "{linked}; {pipe}");
+    let _ = std::fs::remove_dir_all(dir);
 }

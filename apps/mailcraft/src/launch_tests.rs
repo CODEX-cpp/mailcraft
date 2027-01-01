@@ -277,3 +277,55 @@ fn a_mailbox_that_cant_be_looked_at_is_never_taken_for_a_first_start() {
     // Nothing was written or made.
     assert_eq!(std::fs::read(&not_a_folder).unwrap(), b"a file, not a folder");
 }
+
+/// Starting with `file`, which isn't there: the mailbox begun, as the window has it.
+#[cfg(unix)]
+fn begun(file: &Path) -> Arrival {
+    first_mailbox(false, Some(file.to_path_buf()), &OpenProgress::default(), None, None)
+}
+
+/// A mailbox begun where no file was is saved there, not where a link put there since leads.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_begun_is_saved_where_it_was_begun() {
+    for theirs_is_a_mailbox in [false, true] {
+        let tmp = Temp::new(&format!("begun-{theirs_is_a_mailbox}"));
+        let (file, theirs) = (tmp.0.join("mailbox.mailcraft"), tmp.0.join("theirs"));
+        match theirs_is_a_mailbox {
+            true => drop(mailcraft_engine::store::save(&theirs, &mailbox(3)).unwrap()),
+            false => std::fs::write(&theirs, "theirs").unwrap(),
+        }
+        let before = std::fs::read(&theirs).unwrap();
+        let arrival = begun(&file);
+        std::os::unix::fs::symlink(&theirs, &file).unwrap();
+        let mut s = mailcraft_engine::Session::new(arrival.mailbox);
+        s.path = arrival.path;
+        assert!(s.run("file.save", &serde_json::json!({})).unwrap_err().to_string().contains("leads to another place"));
+        assert_eq!(std::fs::read(&theirs).unwrap(), before);
+        // What another program put there meanwhile is kept beside it.
+        std::fs::remove_file(&file).unwrap();
+        mailcraft_engine::store::save(&tmp.0.join("other"), &mailbox(2)).unwrap();
+        std::fs::rename(tmp.0.join("other"), &file).unwrap();
+        s.run("file.save", &serde_json::json!({})).unwrap();
+        assert!(everything(&tmp.0).iter().any(|(f, _)| f.to_string_lossy().contains(".changed-")));
+    }
+}
+
+/// A mailbox whose name is a link that leads nowhere is not begun there: the owner is told where it leads.
+#[cfg(unix)]
+#[test]
+fn nothing_is_begun_where_a_link_leads_nowhere() {
+    let tmp = Temp::new("nowhere");
+    let (file, nowhere) = (tmp.0.join("mailbox.mailcraft"), tmp.0.join("nowhere.mailcraft"));
+    std::os::unix::fs::symlink("nowhere.mailcraft", &file).unwrap();
+    let arrival = begun(&file);
+    assert!(arrival.path.is_none());
+    assert!(format!("{:?}", arrival.trouble).contains("nowhere.mailcraft"));
+    // Its folder, too.
+    std::os::unix::fs::symlink(tmp.0.join("gone"), tmp.0.join("mail")).unwrap();
+    assert!(begun(&tmp.0.join("mail/mailbox.mailcraft")).path.is_none());
+    // A link to a mailbox that is there opens it (#2432).
+    mailcraft_engine::store::save(&nowhere, &mailbox(3)).unwrap();
+    let arrival = begun(&file);
+    assert!(arrival.path.is_some() && arrival.mailbox.messages.len() == 3);
+}

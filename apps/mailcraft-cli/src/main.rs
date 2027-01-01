@@ -168,8 +168,12 @@ fn open_or_new(path: &str) -> Result<Session, String> {
     if mailcraft_engine::store::convert::in_sealed_place(std::path::Path::new(path)) {
         return Err(format!("{path}: {}", mailcraft_engine::store::convert::PLAIN_HERE));
     }
+    if let Some(to) = mailcraft_engine::store::leads_nowhere(std::path::Path::new(path)) {
+        return Err(format!("{path}: its name leads to {}, where nothing is; no mailbox was begun there", to.display()));
+    }
     let mut s = trusting(Session::new(Mailbox::with_local_account("", "")));
     s.path = Some(path.into());
+    mailcraft_engine::store::begin_at(std::path::Path::new(path));
     Ok(s)
 }
 

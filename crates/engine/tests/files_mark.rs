@@ -34,6 +34,7 @@ const OTHER_WRITERS: &[(&str, &str)] = &[
     ("crates/engine/src/store_pack.rs", "the packs of header blocks in the mailbox's content folder"),
     ("crates/engine/src/store_before.rs", "its tests"),
     ("crates/engine/src/words.rs", "the search index"),
+    ("crates/engine/src/dav_raw.rs", "a calendar server's documents, kept beside the mailbox and never handed out"),
     ("crates/engine/src/io.rs", "reads a file named from outside"),
     ("crates/engine/src/within.rs", "a sender's bytes in one folder, for `mark::write_new_within`, which marks them"),
     ("crates/engine/src/import_pst.rs", "the import's own report"),
@@ -53,7 +54,7 @@ const OTHER_WRITERS: &[(&str, &str)] = &[
 ];
 
 /// What writes a file.
-const WRITES: &[&str] = &["fs::write(", "File::create(", "OpenOptions", "AtomicFile::create("];
+const WRITES: &[&str] = &["fs::write(", "File::create(", "OpenOptions", "AtomicFile::create(", "open_own("];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

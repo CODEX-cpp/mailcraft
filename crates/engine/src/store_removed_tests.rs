@@ -410,3 +410,35 @@ fn a_file_that_cannot_be_written_whole_still_says_that_the_mail_went() {
     assert!(save(&path, &s.mailbox).unwrap().compacted);
     assert!(!holds(&path, GONE[0]));
 }
+
+/// The mailbox's place is exchanged while its file is written whole again: what is there then, as long
+/// as the mailbox's own file, gets nothing, not then and not at a later save.
+#[cfg(unix)]
+#[test]
+fn a_place_exchanged_during_the_rewrite_stops_the_save() {
+    let (tmp, other) = (Temp::new("removed-exchanged"), Temp::new("removed-exchanged-other"));
+    let path = tmp.file();
+    let (mut s, _, theirs, stays) = two_accounts(&path);
+    flip(&mut s, stays);
+    save(&path, &s.mailbox).unwrap();
+    s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
+    let copy = other.0.join("copy.mailcraft");
+    let steps = {
+        let (path, copy) = (path.clone(), copy.clone());
+        Steps::of(move |step| {
+            if step == "begun" {
+                fs::copy(&path, &copy).unwrap();
+                fs::remove_file(&path).unwrap();
+                std::os::unix::fs::symlink(&copy, &path).unwrap();
+            }
+            Ok(())
+        })
+    };
+    let said = save(&path, &s.mailbox).unwrap_err();
+    drop(steps);
+    assert!(said.contains(&crate::io::elsewhere_text().to_string()), "{said}");
+    let before = fs::read(&copy).unwrap();
+    flip(&mut s, stays);
+    assert!(save(&path, &s.mailbox).unwrap_err().contains(&crate::io::elsewhere_text().to_string()));
+    assert!(fs::read(&copy).unwrap() == before && fs::symlink_metadata(&path).unwrap().is_symlink());
+}

@@ -1016,6 +1016,15 @@ pub(crate) fn same_days(a: &[Date], b: &[Date]) -> bool {
     a == b || a.iter().collect::<HashSet<_>>() == b.iter().collect::<HashSet<_>>()
 }
 
+/// The refusal of a change of `e`, an event of a calendar server's, while something else is in the place of the
+/// folder its document is kept in.
+pub(super) fn dav_out_of_sight(s: &Session, e: &Event) -> Option<CmdError> {
+    if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !dav_addable(&s.mailbox, e.calendar) {
+        return None;
+    }
+    super::dav_sync::raw::elsewhere(s.path.as_deref()?, e.origin.account).map(|folder| super::dav_sync::no_folder(&folder))
+}
+
 /// Whether a calendar server's document of `e` holds no more than `e` shows (#209 D6): one
 /// event, nobody in it (however the people are named), no days of its own (`RDATE`, `EXRULE`,
 /// `RECURRENCE-ID`), and a rule only for a series MailCraft read as one. Decided from the document
@@ -1028,7 +1037,8 @@ pub(crate) fn dav_shown(s: &Session, e: &Event) -> Result<(), CmdError> {
         return Ok(());
     }
     let Some(raw) = s.path.as_deref().and_then(|file| super::dav_sync::raw::read(file, e.origin.account, &e.origin.id, &e.origin.change_key)) else {
-        return Ok(());
+        // (One that is there, but not to be looked at, may hold anything.)
+        return dav_out_of_sight(s, e).map_or(Ok(()), Err);
     };
     // (A change that waits may have given it a rule, or taken it: the document is as before that.)
     let waiting = |c: &&EventChange| c.kind == EventChangeKind::Update && c.account == e.origin.account && c.event == e.id;
