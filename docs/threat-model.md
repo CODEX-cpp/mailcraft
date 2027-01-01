@@ -96,6 +96,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire.
+- **A read receipt a sender asks for is never sent.** MailCraft answers no
+  `Disposition-Notification-To`, and tells an Exchange server, which would answer it by itself, not
+  to: `soap::envelope` (`crates/ews/src/soap.rs`) puts `SuppressReadReceipts` on every request that
+  sets the read mark or deletes an item. An Exchange server older than Exchange 2013 SP1 may not
+  understand that, and may then answer when its organisation lets it (PRIVACY.md says so).
 - **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
   only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
   `svg` target). An `<img>` of one (attached by `cid:`, written into the message, or on the web
