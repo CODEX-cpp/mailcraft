@@ -23058,6 +23058,12 @@ msgid "The folder isn't there."
 msgstr "Mape ni."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "Mapa, v kateri so bile te kopije poštnega predala, je bila med njihovim odstranjevanjem premaknjena ali zamenjana. Kar je od njih ostalo, lahko vsebuje nešifrirano pošto. Poiščite jih tam, kjer je ta mapa zdaj, in jih odstranite tam, ne v mapi, ki je na njenem mestu:"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."

@@ -22978,6 +22978,12 @@ msgid "The folder isn't there."
 msgstr "Kansiota ei ole."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "Kansio, jossa nämä postilaatikon kopiot olivat, siirrettiin tai korvattiin, kun niitä poistettiin. Niistä jäljellä oleva voi sisältää salaamatonta postia. Etsi ne sieltä, missä kansio on nyt, ja poista ne sieltä, ei sen tilalle tulleesta kansiosta:"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."

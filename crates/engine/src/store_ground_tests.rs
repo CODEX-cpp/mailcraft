@@ -318,8 +318,13 @@ fn a_links_folder_exchanged_while_a_copy_in_it_goes_loses_nothing() {
         }),
     )));
     let key = Sealed::new();
-    convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default()).unwrap();
+    let done = convert::encrypt(&path, key.id, &key.key, &shown(&path), &ConvertProgress::default()).unwrap();
     assert!(convert::WHILE_REMOVING.take().is_none());
+    // What is left of it is told, by where it is now, and nothing is left to be finished in the other folder later.
+    let content = beside(&aside.join(backup.file_name().unwrap()), PLAIN);
+    assert_eq!(done.moved, [fs::canonicalize(&content).unwrap()]);
+    assert!(!beside(&file, convert::CONVERTING).exists());
+    let _ = convert::remove_left(&path);
     let now = all_of(&links);
     let at = |f: &Path| links.join(f.strip_prefix(&theirs).unwrap());
     let lost: Vec<_> = before.iter().filter(|(f, bytes)| now.get(&at(f)) != Some(bytes)).map(|(f, _)| f).collect();

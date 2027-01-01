@@ -97,6 +97,9 @@ pub struct Converted {
     /// What of the old form, or of the copies to be removed, the computer refused to remove: for
     /// the owner to. After encryption was turned on these may hold mail in the clear.
     pub left: Vec<PathBuf>,
+    /// What may be left of copies in the clear whose folder was exchanged for another before they were gone ([`MOVED`]):
+    /// where that is now, or the bare name when it isn't found. Their old place is somebody else's.
+    pub moved: Vec<PathBuf>,
     /// Another mailbox file took the place of the one just written before all of the old form was
     /// gone ([`REPLACED`]): what was left of it by then is there still.
     pub replaced: bool,
@@ -193,6 +196,9 @@ pub const ELSEWHERE: &str = "the mailbox is open in another MailCraft: close it 
 /// What is said, beside why a mailbox wasn't converted, when what was written of its other form
 /// couldn't be removed again.
 pub const REMAINS: &str = "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info.";
+
+/// Said before [`Converted::moved`].
+pub const MOVED: &str = "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:";
 
 /// Why nothing is converted when there is a copy in the clear that its owner wasn't shown.
 pub const UNSHOWN: &str =
@@ -652,6 +658,8 @@ struct Watch<'a> {
     ground: Ground,
     /// Where a copy that is beside another name of the mailbox is, while that goes.
     beside: Option<Ground>,
+    /// [`Converted::moved`].
+    moved: Vec<PathBuf>,
     /// Whether it is the one that has no need of what is removed: asked when it looks changed.
     /// `None`: it can't be told just now (a virus scanner has the file).
     is: &'a dyn Fn() -> Option<bool>,
@@ -694,7 +702,7 @@ impl<'a> Watch<'a> {
     fn new(file: &'a Path, ground: Ground, is: &'a dyn Fn() -> Option<bool>) -> Watch<'a> {
         // (Looked at before it is read: a change in between shows the next time.)
         let seen = seen(file);
-        Watch { file, ground, beside: None, is, seen, stands: told(is) }
+        Watch { file, ground, beside: None, moved: Vec::new(), is, seen, stands: told(is) }
     }
 
     /// It was seen to be another file.
@@ -1304,6 +1312,7 @@ fn convert(path: &Path, to: Option<Arc<Vault>>, agreed: &Agreed, progress: &Conv
     let is = || header_now(&file).ok().map(|head| head.is_some_and(|head| written.is(&file, head.as_ref())));
     let mut watch = Watch::new(&file, ground, &is);
     done.left = finish(path, &from, to.vault.is_some().then_some(&is_agreed), &keep, &mut watch)?;
+    done.moved = std::mem::take(&mut watch.moved);
     done.replaced = watch.replaced();
     Ok(done)
 }
@@ -1875,21 +1884,32 @@ fn finish(path: &Path, from: &Form, encrypted: Option<&dyn Fn(&Path) -> bool>, k
             watch.beside = Some(ground);
             // (What is beside it goes only once this very file went here. Moved elsewhere by its owner meanwhile,
             // it needs that still; and so it stays, told, when this is cut short in between.)
-            if !watch.removed_now(copy) {
-                refused |= fs::symlink_metadata(copy).is_ok();
-                continue;
+            let parts: Vec<PathBuf> = parts_of(copy).into_iter().filter(|part| is_agreed(part)).collect();
+            let went = watch.removed_now(copy);
+            if went {
+                let (content, documents, words) = (beside(copy, PLAIN), beside(copy, PLAIN_DAV), beside(copy, WORDS));
+                let only_agreed = |part: PathBuf| if is_agreed(&part) { part } else { PathBuf::new() };
+                pack::forget(&content);
+                let form = Form { vault: None, content: only_agreed(content), documents: only_agreed(documents) };
+                // (What the computer refuses to remove of them is told below.)
+                remove_form(&form, &Keep::default(), watch);
+                if is_agreed(&words) {
+                    watch.gone(&words);
+                }
             }
-            let (content, documents, words) = (beside(copy, PLAIN), beside(copy, PLAIN_DAV), beside(copy, WORDS));
-            let only_agreed = |part: PathBuf| if is_agreed(&part) { part } else { PathBuf::new() };
-            pack::forget(&content);
-            let form = Form { vault: None, content: only_agreed(content), documents: only_agreed(documents) };
-            // (What the computer refuses to remove of them is told below.)
-            remove_form(&form, &Keep::default(), watch);
-            if is_agreed(&words) {
-                watch.gone(&words);
+            let ground = watch.beside.take().filter(|ground| !ground.holds());
+            if let Some(ground) = ground {
+                // (Told by itself, and not kept in `<file>.converting`: that names the copy by its path, where
+                // another's is now, and that one would go when the owner has what is left removed.)
+                let left = parts.into_iter().chain((!went).then(|| copy.clone()));
+                watch.moved.extend(left.filter_map(|part| match ground.moved(&part) {
+                    Some(now) => fs::symlink_metadata(&now).is_ok().then_some(now),
+                    None => part.file_name().map(PathBuf::from),
+                }));
+            } else if !went {
+                refused |= fs::symlink_metadata(copy).is_ok();
             }
         }
-        watch.beside = None;
     }
     let temps: Vec<PathBuf> = temps.into_iter().filter(|p| !watch.gone(p)).collect();
     refused |= !temps.is_empty();
@@ -2217,6 +2237,10 @@ pub fn remove_left(path: &Path) -> Result<Vec<PathBuf>, String> {
     // (What an encrypted copy names can't be told without its key: with one there, all of it stays.)
     keep.all |= !sealed && !sealed_beside(file).is_empty();
     finish(path, &other, encrypted, &keep, &mut watch)?;
+    if !watch.moved.is_empty() {
+        let moved: Vec<String> = watch.moved.iter().map(|part| part.display().to_string()).collect();
+        return Err(format!("{MOVED}\n{}", moved.join("\n")));
+    }
     if watch.replaced() { Err(REPLACED.into()) } else { Ok(left_behind(path)) }
 }
 

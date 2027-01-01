@@ -2462,6 +2462,13 @@ impl Ground {
         is_ours && matches!(kind_within(top, file), Ok(Some(kind)) if kind.is_file()) && self.holds() && fs::remove_file(file).is_ok()
     }
 
+    /// Where `beside`, a name beside the file, is now that the place isn't the same: in the folder that was there, when
+    /// that is found ([`found_again`]).
+    pub(crate) fn moved(&self, beside: &Path) -> Option<PathBuf> {
+        let file = found_again(&self.file, self.folders[0], None, &mut None, MAX_ENTRIES).ok().flatten()?;
+        Some(file.with_file_name(beside.file_name()?))
+    }
+
     /// [`listing_within`] `root`, of `dir`: nothing once the place isn't the same.
     pub(crate) fn listing<'a>(
         &self,

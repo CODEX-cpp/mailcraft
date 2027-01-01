@@ -22947,6 +22947,12 @@ msgid "The folder isn't there."
 msgstr "Nincs ott a mappa."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "A mappát, amelyben a postafiók ezen másolatai voltak, az eltávolításuk közben áthelyezték vagy lecserélték. Ami megmaradt belőlük, titkosítatlan leveleket tartalmazhat. Keresse őket ott, ahol az a mappa most van, és ott távolítsa el őket, ne a helyére került mappában:"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."

@@ -23017,6 +23017,12 @@ msgid "The folder isn't there."
 msgstr "Složka tam není."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "Složka, ve které byly tyto kopie poštovní schránky, byla během jejich odstraňování přesunuta nebo nahrazena. To, co z nich zbylo, může obsahovat nešifrovanou poštu. Hledejte je tam, kde je tato složka nyní, a odstraňte je tam, ne ve složce, která je na jejím místě:"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."

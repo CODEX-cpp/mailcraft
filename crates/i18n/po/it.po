@@ -22934,6 +22934,12 @@ msgid "The folder isn't there."
 msgstr "La cartella non esiste."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "La cartella in cui si trovavano queste copie della cassetta postale è stata spostata o sostituita durante la loro rimozione. Ciò che ne resta può contenere posta non crittografata. Cercale dove si trova ora quella cartella e rimuovile lì, non nella cartella che ne ha preso il posto:"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."

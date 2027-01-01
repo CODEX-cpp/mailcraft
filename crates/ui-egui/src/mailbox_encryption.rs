@@ -56,7 +56,7 @@ pub(crate) const MAX_TYPED: usize = 200;
 /// What the engine and the host say here, in English, for `cargo xtask i18n` to find: they are
 /// shown through `tl!`.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const SAID_ELSEWHERE: [&str; 16] = [
+pub(crate) const SAID_ELSEWHERE: [&str; 17] = [
     tl_later!("this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"),
     tl_later!("that isn't the key of this mailbox (or the beginning of its file is damaged)"),
     tl_later!("that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"),
@@ -94,6 +94,9 @@ pub(crate) const SAID_ELSEWHERE: [&str; 16] = [
     ),
     tl_later!(
         "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+    ),
+    tl_later!(
+        "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
     ),
 ];
 
@@ -437,6 +440,11 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
         );
         lines.extend(done.aside.iter().map(|p| name_of(p)));
     }
+    if !done.moved.is_empty() {
+        lines.push(crate::mailbox_encryption::said(mailcraft_engine::store::convert::MOVED));
+        // (In full: another folder's files have the same names.)
+        lines.extend(done.moved.iter().map(|p| p.display().to_string()));
+    }
     // (Copies made when it couldn't be saved in its place stay on purpose.)
     let unsaved = |p: &std::path::PathBuf| {
         let path = app.mailbox_encryption.of.as_ref().map(|(path, _)| path);
@@ -451,7 +459,7 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
         lines.extend(unsaved.iter().map(|p| name_of(p)));
     }
     if left.is_empty() {
-        if done.missing == 0 && done.aside.is_empty() && !done.replaced && unsaved.is_empty() {
+        if done.missing == 0 && done.aside.is_empty() && done.moved.is_empty() && !done.replaced && unsaved.is_empty() {
             app.status(said);
             return;
         }

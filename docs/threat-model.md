@@ -796,8 +796,11 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   its own there. A new file is made only where nothing is (`create_private`, `AtomicFile`), and one
   that is there is opened without following a link and looked at through its handle before anything
   of it changes (`open_own`, `crates/engine/src/store.rs`; on Unix `O_NOFOLLOW`, on Windows
-  `FILE_FLAG_OPEN_REPARSE_POINT`). The word index, the packs of header lines and what is noted of a
-  change of encryption are also refused when they are a second name of another file (Unix only). A
+  `FILE_FLAG_OPEN_REPARSE_POINT`). The word index, the packs of header lines and what says that a
+  change of encryption isn't finished (`.converting`) are also refused when they are a second name of
+  another file (Unix only). What is remembered of the encryption (`.encryption`) is read by any of its
+  names, as a backup by hard links gives it a second one, and never written through: a change puts a new
+  file in its place. A
   link at the lock file's name is replaced by a lock file, unless another MailCraft holds the lock
   of what it leads to. Documents of calendar and contacts servers are neither read, kept nor removed
   through a link, and the mailbox isn't encrypted while one is in the place of their folder.

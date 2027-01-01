@@ -1,0 +1,2 @@
+- A mailbox keeps to the place it was opened from. When its folder is moved, renamed or replaced by another while MailCraft is open, nothing is saved to or removed from the folder that took its place. If the mailbox can't be saved in its place when MailCraft closes, it is kept whole in a new file, and the next start says where.
+- The files and folders MailCraft keeps beside a mailbox have to be its own, not links; only the content folder may be a link, to another disk for one, and then nothing in it is removed.
