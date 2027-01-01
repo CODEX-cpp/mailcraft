@@ -991,7 +991,8 @@ pub struct Compose {
     pub draft_sealed: Option<bool>,
     /// What became of a copy of it a server had in the clear, when a save with Encrypt on dealt
     /// with one (#30 part 7): `Some(true)` it is being deleted there, as a discarded draft is;
-    /// `Some(false)` it couldn't be taken out here, and it is still there, in Drafts. Not kept.
+    /// `Some(false)` it was left there ([`Compose::agent_changed`]) or couldn't be taken out here, and it is
+    /// still there, in Drafts. Not kept.
     #[serde(skip)]
     pub clear_copy_deleted: Option<bool>,
     /// The message it answers names people only inside its encryption whom this reply leaves out
@@ -1053,6 +1054,11 @@ pub struct Compose {
     /// opening it later still leaves the original. Never read from a file.
     #[serde(skip)]
     pub agent_started: bool,
+    /// An agent not allowed `delete` changed it since it was opened, and the owner, or an agent
+    /// allowed that, hasn't turned Encrypt on since: a save leaves the copy a server has of its
+    /// draft where it is. Never read from a file: only [`Session::run`] sets it.
+    #[serde(skip)]
+    pub agent_changed: bool,
     /// It is in Drafts only because it was saved in the background (`compose.saveDraft` with
     /// `background`) and wasn't a draft when it was opened (#286): closing it with `discard`
     /// (Don't Save) takes that copy out of Drafts again. A draft opened from Drafts never is.
@@ -6911,12 +6917,13 @@ impl Session {
         }
         // A message being written isn't let go of with what isn't saved of it (#442): it goes to
         // Drafts first, in a step of its own, and a save that fails stops here.
+        let mut copy_left = false;
         for unsaved in crate::cmd::compose::saves_first(self, id, params) {
             // (Nobody chose to keep it: one only the background saves had put in Drafts still is.)
             let was = std::mem::replace(&mut self.saving, Saving::Unasked);
             let saved = self.run("compose.saveDraft", &serde_json::json!({"compose": unsaved}));
             self.saving = was;
-            saved?;
+            copy_left |= saved?.get("clearCopyLeft").and_then(Value::as_bool) == Some(true);
         }
         // Undo and redo manage the history themselves; a save in the background is no step.
         let background = self.saving == Saving::Background;
@@ -7100,6 +7107,19 @@ impl Session {
                 {
                     c.owner_changed = true;
                 }
+                // Taking a server's copy of a draft away is `delete`: what an agent not allowed that
+                // changed is noted as it happens, and only Encrypt turned on by someone who may
+                // takes the note back.
+                let unallowed = self.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
+                if let (Some(was), Some(c)) = (compose.as_ref(), self.compose.as_mut())
+                    && was.id == c.id
+                {
+                    if unallowed {
+                        c.agent_changed = c.agent_changed || (c.dirty && !as_it_was(was, c));
+                    } else if id == "compose.encrypt" && was.encrypt != Some(true) && c.encrypt == Some(true) {
+                        c.agent_changed = false;
+                    }
+                }
                 // Another list (a folder, a tab, a search) keeps selected only what it shows (#485),
                 // with every conversation closed (#503).
                 if list_before != self.list_of() {
@@ -7256,6 +7276,14 @@ impl Session {
             }
         }
         self.settle_dav_aside(dav_outer, result.is_ok());
+        // The save made first kept a server's copy: the command that saved it says so too.
+        let mut result = result;
+        if copy_left
+            && let Ok(answer) = &mut result
+            && let Some(map) = answer.as_object_mut()
+        {
+            map.insert("clearCopyLeft".into(), Value::Bool(true));
+        }
         result
     }
 }

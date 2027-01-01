@@ -4763,7 +4763,8 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
         }
     }
     if !allow.contains(&Class::Delete) {
-        // Drafts are left out here: `edit.undo` and `edit.redo` refuse earlier, drafts too (#473).
+        // Drafts are left out here: `edit.undo` and `edit.redo` refuse earlier, drafts too (#473),
+        // and Save Draft holds to this itself (`Compose::agent_changed`).
         let gone = before.messages.iter().any(|(id, m)| !m.draft && !after.messages.contains_key(id));
         if gone {
             return Some(Class::Delete);

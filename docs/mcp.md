@@ -101,7 +101,12 @@ subject, attachments, importance or formatting: `compose.set`, `compose.type`, `
 `compose.undo`, `edit.cut` and the rest), so that an agent can't empty it and save that over its
 draft (#577); `compose.saveDraft` saves what the owner wrote, and moving the cursor is no change.
 Any other undo or redo that would take away a draft, or put back an earlier version of
-one, or take away another message, is `delete`, the owner's own drafts included. `file.new` or `file.open` that would wait for
+one, or take away another message, is `delete`, the owner's own drafts included. Saving a server's
+draft that is now to be Encrypted keeps it on this computer and deletes the server's copy. The copy
+stays, and the call that saved answers `clearCopyLeft`, when an agent not allowed `delete` saves a
+draft the owner hasn't changed, or changed it since it was opened and neither the owner nor an agent
+allowed `delete` turned Encrypt on after that. A copy that only the background saves made of a new
+message is deleted all the same. `file.new` or `file.open` that would wait for
 the mailbox to be saved first (and run later, when the owner may be writing) is refused: the agent
 tries again in a moment. A command that would open a dialog in such a form's place runs, but that
 dialog isn't shown, the form stays, and the agent is told. An agent allowed `input` clicks and

@@ -18,6 +18,8 @@ mod after_removal_read_tests;
 #[cfg(test)]
 mod after_removal_tests;
 #[cfg(test)]
+mod agent_draft_copy_tests;
+#[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
 mod agent_owners_message_tests;

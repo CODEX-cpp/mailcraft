@@ -821,10 +821,14 @@ fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     // Counted first: the commands that close a message being written let its window go too (#3206).
     let closed = app.windows.open.iter().filter(|w| closing.contains(&w.id)).count();
     // A message being written closes with its window, saved to Drafts or not as it was told (#286).
-    compose_window::close_by_command(app, &closing, p)?;
+    let copy_left = compose_window::close_by_command(app, &closing, p)?;
     let open = &mut app.windows.open;
     open.retain(|w| !closing.contains(&w.id));
-    Ok(json!({"closed": closed, "open": open.len()}))
+    let mut answer = json!({"closed": closed, "open": open.len()});
+    if copy_left {
+        answer["clearCopyLeft"] = json!(true);
+    }
+    Ok(answer)
 }
 
 /// The windows that `ui.closeWindow` with `p` closes: every one (`all`), the one named

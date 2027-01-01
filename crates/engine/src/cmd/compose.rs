@@ -3397,8 +3397,14 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
     // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
     // beside the new one.)
+    // Taking it away is `delete`. A copy only the background saves made goes, as Don't Save takes
+    // it. Any other stays when an agent not allowed that changed the message
+    // ([`Compose::agent_changed`](crate::Compose::agent_changed)), or saves one the owner hasn't:
+    // as one that can't be deleted does.
+    let unallowed = s.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
+    let may_take = c.autosaved || (!c.agent_changed && (c.owner_changed || !unallowed));
     let replaced = match old.as_ref().map(|o| o.id) {
-        Some(d) if away_from_server => s.mailbox.remove_message(d).is_ok(),
+        Some(d) if away_from_server && may_take => s.mailbox.remove_message(d).is_ok(),
         _ => false,
     };
     let earlier_copy = away_from_server.then_some(replaced);

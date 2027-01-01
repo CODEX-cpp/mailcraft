@@ -110,7 +110,11 @@ pub(crate) fn leave_for_selection(app: &mut MailApp, id: &str, params: &Value) -
         put_in_window(app, c, true)?;
     }
     for c in unsaved {
-        app.session.save_in_background(c).map_err(|e| e.to_string())?;
+        let saved = app.session.save_in_background(c).map_err(|e| e.to_string())?;
+        // (The message is closed next, and its line with it.)
+        if saved.get("clearCopyLeft").and_then(Value::as_bool) == Some(true) {
+            app.status(crate::encryption::copy_left_note());
+        }
     }
     for _ in 0..mailcraft_engine::composing::MAX_COMPOSING {
         settle_pane(app);
@@ -339,10 +343,11 @@ pub(crate) fn close_message(app: &mut MailApp, compose: u64, discard: bool) -> b
 /// `ui.closeWindow` of windows that show a message being written: each closes with its message,
 /// which the call says how: `save` (to Drafts) or `discard` (as it was last saved). Neither, or
 /// both, is an error, and nothing is closed (no command asks the owner anything).
-pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) -> Result<(), String> {
+/// `true` when a save it made left a clear copy of a draft on its server.
+pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) -> Result<bool, String> {
     let composes: Vec<u64> = app.windows.open.iter().filter(|w| closing.contains(&w.id)).filter_map(|w| w.what.compose()).collect();
     if composes.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let said = |key: &str| match p.get(key).filter(|v| !v.is_null()) {
         None => Ok(false),
@@ -355,14 +360,15 @@ pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) ->
                 .to_string(),
         );
     }
+    let mut copy_left = false;
     for compose in composes {
         let mut params = json!({"compose": compose});
         if discard {
             params["discard"] = json!(true);
         }
-        app.execute("compose.close", params)?;
+        copy_left |= app.execute("compose.close", params)?.get("clearCopyLeft").and_then(Value::as_bool) == Some(true);
     }
-    Ok(())
+    Ok(copy_left)
 }
 
 /// What an agent's `ui.closeWindow` with `discard` would throw away of what the owner wrote
