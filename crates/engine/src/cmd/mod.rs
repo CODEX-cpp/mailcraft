@@ -338,6 +338,8 @@ mod todo_tests;
 mod undeliverable;
 #[cfg(test)]
 mod undeliverable_tests;
+#[cfg(test)]
+mod undo_outbox_tests;
 mod unmarked_drafts;
 #[cfg(test)]
 mod unmarked_drafts_tests;

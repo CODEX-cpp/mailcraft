@@ -34,7 +34,7 @@
 //! did, and its server is told nothing of it.
 
 #[path = "undo_outbox.rs"]
-mod outbox;
+pub(crate) mod outbox;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -77,9 +77,10 @@ pub(crate) struct Touched {
     /// them held with (empty: nothing): undone, only these are let go or held again, and only while
     /// that is still so: what came of an attempt since stays.
     changed_hold: BTreeMap<Id, String>,
-    /// Of those, the ones in an Outbox before the change and after it, with the fields it changed
-    /// ([`outbox::changed`]): undone once something came of their send, only those go back.
-    changed_in_outbox: BTreeMap<Id, Vec<&'static str>>,
+    /// Of those, what it changed of each ([`outbox::changed`]), wherever the message was: undone
+    /// once it is in an Outbox and something came of its send, only that goes back. (Not of one it
+    /// sent, or took back to be written again: that isn't undone then.)
+    changed_fields: BTreeMap<Id, u128>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
     changed_folders: BTreeSet<Id>,
@@ -264,7 +265,6 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
     let mut g = graph_accounts(before);
     g.extend(graph_accounts(after));
     let mut t = Touched::default();
-    let outboxes: BTreeSet<Id> = after.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
     // Only the messages the two differ in: the chunks of the map the two share aren't looked
     // into (a walk of every message took longer than the command it followed).
     for (id, b, a) in after.messages.changes(&before.messages) {
@@ -280,8 +280,8 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                 if a.held != b.held {
                     t.changed_hold.insert(id, a.held.clone());
                 }
-                if a.folder == b.folder && a.draft == b.draft && outboxes.contains(&a.folder) {
-                    t.changed_in_outbox.insert(id, outbox::changed(b, a));
+                if a.draft == b.draft {
+                    t.changed_fields.insert(id, outbox::changed(b, a));
                 }
                 let flags = [a.read != b.read, a.flag != b.flag, a.answered != b.answered, a.flag_due != b.flag_due];
                 if flags.contains(&true) {
@@ -289,7 +289,10 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                 }
                 if relevant(b, &g) || relevant(a, &g) {
                     t.messages.insert(id, Some(a.clone()));
-                } else if marked(a) != marked(b) {
+                }
+                // (Of one in such an account too: it may be in an IMAP account's Outbox by the time
+                // this is undone.)
+                if marked(a) != marked(b) {
                     t.marks.insert(id, (marks(b), marks(a)));
                 }
             }
@@ -778,8 +781,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     }
     for mut m in stay {
         // (What the step did with it goes back all the same, a file it took out too.)
-        if let (Some(changed), Some(before)) = (touched.changed_in_outbox.get(&m.id), out.messages.get(&m.id)) {
-            outbox::put_back(Arc::make_mut(&mut m), before, changed);
+        if let (Some(changed), Some(before)) = (touched.changed_fields.get(&m.id), out.messages.get(&m.id)) {
+            outbox::put_back(Arc::make_mut(&mut m), before, *changed);
         }
         out.messages.insert(m.id, m);
     }
@@ -1993,6 +1996,13 @@ fn in_outbox(m: &Message, now: &Mailbox, g: &BTreeSet<Id>) -> bool {
     g.contains(&m.account) && now.folder_of_kind(m.account, FolderKind::Outbox) == Some(m.folder)
 }
 
+/// Whether a message that was in an Outbox before a change (`t`) or right after it (`a`) has been sent
+/// since (`c` is what it is now): it is in Sent Items, or its server has it.
+fn went(t: &Message, a: &Message, c: &Message, now: &Mailbox) -> bool {
+    let filed = a.folder != c.folder && now.folder(c.folder).is_some_and(|f| f.kind == FolderKind::Sent);
+    filed || (t.server.is_none() && c.server.is_some())
+}
+
 /// The messages of the Microsoft accounts.
 fn messages(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>, said: &mut Said) {
     // Those the change touched, and those the two differ in: one the same in both and not the
@@ -2007,17 +2017,44 @@ fn messages(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id
         if !t.as_deref().is_some_and(|m| relevant(m, g)) && !c.is_some_and(|m| relevant(m, g)) {
             continue;
         }
-        let result = match (touched.messages.get(&id), touched.changed_in_outbox.get(&id), t.as_deref(), c) {
+        let result = match (touched.messages.get(&id), touched.changed_fields.get(&id), t.as_deref(), c) {
+            // One that is in an Outbox stays there as its sending has it, and what the change did
+            // with it goes back (also one it did it to in another kind of account). So does what was
+            // done with one that was there before the change or right after it, unless it went since.
+            (after, Some(changed), Some(t), Some(c))
+                if in_outbox(c, now, g)
+                    || after.and_then(Option::as_deref).is_some_and(|a| [t, a].into_iter().any(|m| in_outbox(m, now, g)) && !went(t, a, c, now)) =>
+            {
+                let mut m = Message::clone(c);
+                outbox::put_back(&mut m, t, *changed);
+                // (Send Again is undone and redone while nothing came of it. A move into the Outbox
+                // isn't undone, so a message is never let go for having been elsewhere before.)
+                let may = t.folder == c.folder || !t.held.is_empty();
+                if !c.sending && may && touched.changed_hold.get(&id) == Some(&c.held) {
+                    m.set_held(t.held.clone(), t.held_unsent);
+                }
+                Some(Arc::new(m))
+            }
             // Not the change's: as it is now.
             (None, ..) => c.cloned(),
-            // One that waits in an Outbox stays there as its sending has it, and what the change did
-            // with it goes back.
-            (Some(_), Some(changed), Some(t), Some(c)) if in_outbox(c, now, g) => {
-                let mut m = c.clone();
-                outbox::put_back(Arc::make_mut(&mut m), t, changed);
-                Some(m)
+            (Some(a), changed, ..) => {
+                let merged = merge(t.as_deref(), a.as_deref(), c, now, g, &sent, said);
+                match (merged, changed, t.as_deref(), a, c) {
+                    // One that can't go back to the account it was in, which the owner is told,
+                    // says what it said there all the same.
+                    (Some(m), Some(changed), Some(t), Some(a), Some(c)) if Arc::ptr_eq(&m, c) && t.account != c.account && !went(t, a, c, now) => {
+                        let mut m = Message::clone(c);
+                        outbox::put_back(&mut m, t, *changed);
+                        // (Left behind in an Outbox, it doesn't go by itself.)
+                        let outbox = |id: Id| now.folder(id).is_some_and(|f| f.kind == FolderKind::Outbox);
+                        if m.held.is_empty() && !m.sending && outbox(m.folder) && !outbox(t.folder) {
+                            m.set_held(mailcraft_model::MOVED_INTO_OUTBOX.to_string(), false);
+                        }
+                        Some(Arc::new(m))
+                    }
+                    (merged, ..) => merged,
+                }
             }
-            (Some(a), ..) => merge(t.as_deref(), a.as_deref(), c, now, g, &sent, said),
         };
         match result {
             Some(m) => {
@@ -2222,7 +2259,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
     }
     // (With its parts, whether they are its own, #1520.)
     back!(subject, from, reply_to, to, cc, bcc, date, attachments, parts_sealed, sealed_listing, in_reply_to, references);
-    back!(signature);
+    back!(signature, original, parts_removed, warnings_dismissed, send_at);
     // The body goes back as one with where it is kept and what the sender hid (#688): a body only
     // brought in from disk while the change ran differs from the one there before, which named
     // its text on disk; put back without that name, it would be no text at all.

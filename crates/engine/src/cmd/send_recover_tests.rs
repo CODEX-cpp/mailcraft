@@ -636,3 +636,44 @@ fn undo_while_a_message_is_being_sent_changes_nothing_of_what_goes_out() {
     let m = s.mailbox.message(id).unwrap();
     assert_eq!((m.pinned, m.attachments.len(), m.sending), (false, 0, true));
 }
+
+/// What was done with a message before it was moved into the Outbox goes back too, a file taken out
+/// of it and its marks, when its send then came to nothing sure.
+#[test]
+fn undo_takes_back_what_was_done_before_the_message_was_in_the_outbox() {
+    for refused in [true, false] {
+        let (mut s, a) = imap();
+        let folder = |s: &Session, kind| s.mailbox.folder_of_kind(a, kind).unwrap();
+        let file = mailcraft_model::Attachment::new("plan.txt", "text/plain", b"The plan".to_vec());
+        let m = Message {
+            account: a,
+            folder: folder(&s, FolderKind::Inbox),
+            message_id: "q@mail.example".into(),
+            from: mailcraft_model::Address::new("Ada", "ada@mail.example"),
+            to: vec![mailcraft_model::Address::new("", "maya@lumen.example")],
+            subject: "Hi".into(),
+            attachments: vec![file],
+            ..Default::default()
+        };
+        let id = s.mailbox.add_message(m).unwrap();
+        s.mailbox_changed();
+        s.run("mail.removeAttachment", &json!({"id": id, "index": 0})).unwrap();
+        s.run("mail.pin", &json!({"ids": [id]})).unwrap();
+        s.run("mail.flag", &json!({"ids": [id]})).unwrap();
+        let outbox = folder(&s, FolderKind::Outbox);
+        s.run("mail.move", &json!({"ids": [id], "folder": outbox})).unwrap();
+        s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+        apply(&mut s, came_to(a, id, refused));
+        let held = s.mailbox.message(id).unwrap().held.clone();
+        assert!(!held.is_empty());
+        for (command, back) in [("edit.undo", true), ("edit.redo", false)] {
+            for _ in 0..5 {
+                s.run(command, &json!({})).unwrap();
+                assert!(to_send(&s, a).is_empty(), "{command}, refused: {refused}");
+            }
+            let m = s.mailbox.message(id).unwrap();
+            let marks = (m.pinned, m.flag == mailcraft_model::FlagStatus::None);
+            assert_eq!((m.attachments.len(), marks, &m.held), (usize::from(back), (!back, back), &held), "{command}, refused: {refused}");
+        }
+    }
+}
