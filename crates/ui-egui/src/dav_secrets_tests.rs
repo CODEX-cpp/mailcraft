@@ -152,7 +152,7 @@ fn a_read_that_was_out_when_the_key_was_dropped_does_not_bring_it_back() {
     let new = MailApp::dav_secret_key(a.session.mailbox.account(id).unwrap(), A).unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     let answers = vec![(old.clone(), Some("one".to_string())), (new.clone(), Some("fresh".to_string()))];
-    send.send(SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    send.send(SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None, ..Default::default() }).unwrap();
     a.secret_read = Some((a.session.openings(), receive));
     a.poll_secret_read();
     assert!(!a.secret_cache.contains_key(&old), "a name the settings no longer give is let go");

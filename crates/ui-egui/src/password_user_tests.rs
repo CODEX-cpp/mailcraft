@@ -1,0 +1,220 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What was kept for a sign-in goes to its server, for its user, and nowhere else: whichever command
+//! changes the account and however its params are written, whoever changed it, and whether or not the
+//! credential store lets go of an entry.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+
+use mailcraft_engine::Session;
+use mailcraft_model::sync::SyncRequest;
+use mailcraft_model::{Id, Mailbox};
+use serde_json::{Value, json};
+
+use crate::secret_read_tests::settle;
+use crate::{MailApp, SecretError, SecretStore, Services, StoreState, StoreTrouble};
+
+const NOW: i64 = 1_791_993_600;
+const OF_ADA: &str = "invented-of-ada";
+/// As 0.19 named an IMAP account's password.
+const OLD: &str = "password:team@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465";
+
+/// A credential store that can be locked: it gives nothing, takes nothing and lets go of nothing.
+#[derive(Clone, Default)]
+struct Store {
+    kept: Arc<Mutex<HashMap<String, String>>>,
+    locked: Arc<AtomicBool>,
+}
+
+impl Store {
+    fn shut(&self) -> bool {
+        self.locked.load(Ordering::SeqCst)
+    }
+    fn lock(&self, locked: bool) {
+        self.locked.store(locked, Ordering::SeqCst);
+    }
+    fn holds(&self, secret: &str) -> usize {
+        self.kept.lock().unwrap().values().filter(|kept| *kept == secret).count()
+    }
+}
+
+impl SecretStore for Store {
+    fn get(&self, key: &str) -> Option<String> {
+        if self.shut() { None } else { self.kept.lock().unwrap().get(key).cloned() }
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        if self.shut() {
+            return Err(SecretError::Refused);
+        }
+        self.kept.lock().unwrap().insert(key.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        if !self.shut() {
+            self.kept.lock().unwrap().remove(key);
+        }
+    }
+    fn remove(&self, key: &str) -> Result<(), SecretError> {
+        if self.shut() {
+            return Err(SecretError::Refused);
+        }
+        self.delete(key);
+        Ok(())
+    }
+    fn state(&self) -> StoreState {
+        if self.shut() { StoreState::Shut } else { StoreState::Open }
+    }
+    fn take_trouble(&self) -> Option<StoreTrouble> {
+        self.shut().then_some(StoreTrouble::Locked)
+    }
+}
+
+/// What each run went with: the server, the user and the password.
+type Went = Arc<Mutex<Vec<(String, String, String)>>>;
+
+fn start(mailbox: Mailbox, store: &Store) -> (MailApp, Went) {
+    let mut a = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
+    a.autosave = false;
+    a.session.driver.set_auto_sync(false);
+    a.ui.remember_sign_in = true;
+    a.services.secrets = Some(Arc::new(store.clone()));
+    let went = Went::default();
+    let log = went.clone();
+    a.services.sync = Some(Box::new(move |r: SyncRequest| {
+        let host = r.account.incoming.as_ref().map(|s| s.host.clone()).unwrap_or_default();
+        log.lock().unwrap().push((host, r.account.login().to_string(), r.password.to_string()));
+        mpsc::channel().1
+    }));
+    (a, went)
+}
+
+/// An account whose servers know its owner as ada, its outgoing server signing in by itself.
+fn account(own_outgoing: bool) -> Value {
+    let mut account = json!({"email": "team@mail.example", "username": "ada", "incoming": {"host": "imap.mail.example", "port": 993},
+        "outgoing": {"host": "smtp.mail.example", "port": 465}});
+    if own_outgoing {
+        account["outgoingOwnSignIn"] = json!(true);
+        account["outgoingUsername"] = json!("relay");
+    }
+    account
+}
+
+fn mailbox(accounts: &[Value]) -> (Mailbox, Vec<Id>) {
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let ids = accounts.iter().map(|a| s.run("account.add", a).unwrap()["id"].as_u64().unwrap()).collect();
+    (s.mailbox, ids)
+}
+
+/// A window on that account, its passwords held and remembered.
+fn signed_in(own_outgoing: bool) -> (MailApp, Went, Store, Id) {
+    let store = Store::default();
+    let (mailbox, ids) = mailbox(&[account(own_outgoing)]);
+    let (mut a, went) = start(mailbox, &store);
+    let id = ids[0];
+    settle(&mut a);
+    a.adopt_password(id, OF_ADA.into());
+    a.remember("password", id, OF_ADA);
+    if own_outgoing {
+        a.adopt_outgoing_password(id, "of-the-relay".into());
+        a.remember("smtp", id, "of-the-relay");
+    }
+    (a, went, store, id)
+}
+
+/// Every password a Send/Receive of `id` would go with now, once the store has answered.
+fn goes_with(a: &mut MailApp, went: &Went, id: Id) -> Vec<(String, String, String)> {
+    let _ = a.execute("ui.sync", json!({"account": id}));
+    for _ in 0..3 {
+        settle(a);
+    }
+    std::mem::take(&mut *went.lock().unwrap())
+}
+
+#[test]
+fn what_an_earlier_version_remembered_stays_remembered() {
+    let store = Store::default();
+    store.set(OLD, OF_ADA).unwrap();
+    let (mailbox, ids) = mailbox(&[account(false)]);
+    // The store is locked at the first start with this version: it is read at the next.
+    store.lock(true);
+    let (mut a, went) = start(mailbox.clone(), &store);
+    settle(&mut a);
+    assert!(goes_with(&mut a, &went, ids[0]).is_empty());
+    store.lock(false);
+    let ui = serde_json::to_string(&a.ui).unwrap();
+    let (mut b, went) = start(mailbox.clone(), &store);
+    b.ui = serde_json::from_str(&ui).unwrap();
+    settle(&mut b);
+    assert_eq!(goes_with(&mut b, &went, ids[0]), [("imap.mail.example".to_string(), "ada".to_string(), OF_ADA.to_string())]);
+    assert_eq!(store.holds(OF_ADA), 1, "moved, not copied");
+    assert!(store.get(OLD).is_none() && !b.ui.remembered_keys.iter().any(|key| key == OLD));
+    // And at the one after.
+    let ui = serde_json::to_string(&b.ui).unwrap();
+    let (mut c, went) = start(mailbox, &store);
+    c.ui = serde_json::from_str(&ui).unwrap();
+    settle(&mut c);
+    assert_eq!(goes_with(&mut c, &went, ids[0]).len(), 1);
+}
+
+#[test]
+fn what_a_locked_store_kept_for_one_user_is_not_given_to_another() {
+    // Changed here, with the store locked; or by another program, in the file; each with what this
+    // version or the one before it remembered.
+    for (here, earlier) in [(true, false), (true, true), (false, false), (false, true)] {
+        let store = Store::default();
+        let (mailbox, ids) = mailbox(&[account(false)]);
+        let (mut a, id) = (start(mailbox, &store).0, ids[0]);
+        if earlier {
+            store.set(OLD, OF_ADA).unwrap();
+            store.lock(true);
+        }
+        settle(&mut a);
+        if !earlier {
+            a.adopt_password(id, OF_ADA.into());
+            a.remember("password", id, OF_ADA);
+        }
+        store.lock(true);
+        let mut mailbox = a.session.mailbox.clone();
+        if here {
+            a.execute("account.edit", json!({"id": id, "username": "grace"})).unwrap();
+            mailbox = a.session.mailbox.clone();
+        } else {
+            mailbox.account_mut(id).unwrap().username = "grace".into();
+        }
+        store.lock(false);
+        assert_eq!(store.holds(OF_ADA), 1, "the store let go of nothing");
+        let (mut b, went) = start(mailbox, &store);
+        b.ui = serde_json::from_str(&serde_json::to_string(&a.ui).unwrap()).unwrap();
+        settle(&mut b);
+        assert!(goes_with(&mut b, &went, id).iter().all(|(.., password)| password != OF_ADA), "here {here}, earlier {earlier}");
+    }
+}
+
+#[test]
+fn an_old_entry_two_accounts_could_have_made_is_neithers() {
+    let store = Store::default();
+    store.set(OLD, OF_ADA).unwrap();
+    let (mut mailbox, ids) = mailbox(&[account(false)]);
+    let mut second = mailbox.account(ids[0]).unwrap().clone();
+    (second.id, second.username) = (ids[0] + 1_000, "grace".into());
+    mailbox.accounts.push(second);
+    let (mut a, _) = start(mailbox, &store);
+    a.secrets_tick();
+    a.unconfirmed = false;
+    a.start_secret_read(true);
+    settle(&mut a);
+    assert!(a.remembered("password", ids[0]).is_none() && a.remembered("password", ids[0] + 1_000).is_none());
+}
+
+#[test]
+fn a_files_confirmation_is_for_the_user_its_servers_are_given_too() {
+    let of = |username: &str| {
+        let mut account = account(false);
+        account["username"] = json!(username);
+        crate::unconfirmed::fingerprint(&mailbox(&[account]).0)
+    };
+    assert_ne!(of("ada"), of("grace"));
+    assert_eq!(of(""), of("Team@mail.example"), "its own address, said or not");
+}

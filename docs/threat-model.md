@@ -666,11 +666,11 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   names the servers the account would connect to, read from the file for an open
   (`crates/engine/src/agent.rs`).
 - A file's rules are cut to the most a mailbox keeps (500) when it is repaired.
-- A password or sign-in the system remembers is filed under the account's address and the
-  servers it goes to (IMAP and SMTP host and port; a Microsoft account kept in step through Graph
+- A password or sign-in the system remembers is filed under the account's address, the
+  servers it goes to and the name it signs in with (IMAP and SMTP host and port; a Microsoft account kept in step through Graph
   under the address alone, Graph and Microsoft's sign-in page being fixed): an account that names
-  other servers, such as one in a mailbox from a file, finds nothing and asks. Changing an
-  account's server drops what was kept for the old one, and so does removing the account.
+  other servers or another user, such as one in a mailbox from a file, finds nothing and asks.
+  Changing an account's server or user drops what was kept for the old one, and so does removing the account.
   Secrets kept before this move once, for the mailbox the window starts with, to the servers of
   its accounts (`MailApp::secret_key`, `MailApp::migrate_secrets`).
 - A mailbox opened from a file (File › Open, a double-click, a drop) is **unconfirmed** until the
@@ -679,7 +679,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   asks the owner to confirm, its Outbox is not sent, its changes wait, its rules do not run, and
   nothing is signed in for it. A bar says so and lists the servers; `ui.confirmServers` is the
   owner's yes (an agent needs the owner's say, class `accounts`). The yes is kept in `ui.json` for
-  that file and a SHA-256 fingerprint of its accounts' addresses, kinds and servers: change either
+  that file and a SHA-256 fingerprint of its accounts' addresses, kinds, servers and users: change either
   and the owner is asked again. The owner's own mailbox and one named with `--mailbox` are never
   unconfirmed, nor is a file with no account that connects to a server.
 - No rule moves or copies mail into an Outbox, or a folder under one, whoever made it: `rules.add`

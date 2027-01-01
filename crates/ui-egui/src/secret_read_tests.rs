@@ -16,7 +16,7 @@ use serde_json::json;
 use super::*;
 use crate::{SecretStore, Services, StoreTrouble};
 
-const PASSWORD_KEY: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465";
+const PASSWORD_KEY: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465|user=avery@mail.example";
 
 /// A credential store that can be locked (`get` waits for the owner, as a keychain's prompt does)
 /// or refuse, and that notes who asked.
@@ -81,6 +81,7 @@ fn window(store: &Locked) -> (MailApp, Id, Id, Seen) {
     a.autosave = false;
     a.ui.remember_sign_in = true;
     a.ui.sign_ins_bound = true;
+    a.ui.sign_ins_unnamed = Some(Vec::new());
     let imap = a
         .execute(
             "account.add",

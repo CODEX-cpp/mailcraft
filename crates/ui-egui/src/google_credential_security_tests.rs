@@ -224,7 +224,7 @@ fn google_security_edits_cancel_and_only_another_user_erases_kept_credentials() 
 
         // Keep host and port intact: these edits must not exercise the existing key cleanup.
         let after = a.session.mailbox.account(id).unwrap();
-        assert_eq!(MailApp::secret_key("refresh", after), key, "{name}");
+        assert_eq!(MailApp::secret_key("refresh", after) == key, name != "login", "{name}");
         assert_eq!(after.oauth, before.oauth, "{name}");
         assert!(!a.signing_in(), "{name}");
         assert!(cancel.load(Ordering::Relaxed), "{name}");

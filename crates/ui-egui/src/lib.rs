@@ -338,6 +338,8 @@ pub mod own_keys;
 mod own_provider_revoke_tests;
 #[cfg(test)]
 mod password_kept_tests;
+#[cfg(test)]
+mod password_user_tests;
 pub mod paste_keys;
 pub mod people_view;
 mod pick_item;
@@ -1530,6 +1532,11 @@ pub struct UiState {
     /// Passwords and sign-ins kept by the system are filed under the servers they go to; the
     /// ones kept before that were moved (once, for the mailbox opened at start).
     pub sign_ins_bound: bool,
+    /// The IMAP accounts whose password and sign-in an earlier version kept under a name that
+    /// doesn't say the user, and which still wait to be moved to the one that does
+    /// ([`secret_read`]): a hash of each new name, of the accounts as they were when this version first
+    /// saw the owner's mailbox. An entry is moved for no other. `None` until then.
+    pub sign_ins_unnamed: Option<Vec<String>>,
     /// The names (never the secrets) of every entry MailCraft has put in the credential store,
     /// so that removing the data, or turning remembering off, finds the ones of mailboxes that
     /// are no longer open.
@@ -1688,6 +1695,7 @@ impl Default for UiState {
             google_client_id: String::new(),
             remember_sign_in: true,
             sign_ins_bound: false,
+            sign_ins_unnamed: None,
             remembered_keys: Vec::new(),
             confirmed_mailboxes: Vec::new(),
             held_told: Vec::new(),
@@ -4817,6 +4825,8 @@ impl MailApp {
                     return Some(Err(tl!("No Send/Receive is running").to_string()));
                 }
                 // (A message being downloaded for the owner, and no run: only that is stopped.)
+    /// An IMAP account's own password and sign-in are bound to the name it signs in with too: what
+    /// was kept for one user is never found for another.
                 if !self.stoppable_run() {
                     self.pause_fetch();
                     return Some(Ok(json!({"cancelling": true})));
@@ -4840,12 +4850,15 @@ impl MailApp {
                 // (Send/Receive Progress: the accounts still to go are stopped with it.)
                 let waiting: Vec<Id> = self
                     .session
+    /// before an IMAP account's user name was part of it, the one from
                     .sync_progress
                     .accounts
                     .iter()
                     .filter(|r| r.state == mailcraft_engine::cmd::sync_progress::RunState::Waiting)
                     .map(|r| r.account)
                     .collect();
+        // (And the one from before the user's name was part of an IMAP account's.)
+        keys.extend(mailcraft_host::secrets::nameless_secret_key(kind, a));
                 for account in waiting {
                     self.session.sync_progress.end(account, true);
                 }
@@ -4935,7 +4948,7 @@ impl MailApp {
     /// file calls shared is not, and gets the name of its servers, never the owner's token).
     /// The one place this name is made.
     pub(crate) fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
-        mailcraft_host::secrets::secret_key(kind, a)
+        mailcraft_host::secrets::user_secret_key(kind, a)
     }
 
     /// Whether a pending sign-in still belongs to the saved account. The storage key binds

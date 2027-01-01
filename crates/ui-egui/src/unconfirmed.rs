@@ -91,7 +91,8 @@ pub(crate) struct Held {
     ews_auto_replies: Option<Box<dyn Fn(crate::auto_replies::EwsAutoRepliesJob) -> Receiver<crate::auto_replies::AutoRepliesResult>>>,
 }
 
-/// A hash of what a mailbox's accounts connect to: each account's address, kind and servers (a JMAP
+/// A hash of what a mailbox's accounts connect to: each account's address, kind, servers and the name it
+/// signs in with (a JMAP
 /// account's session address too, and how its secret goes; an Exchange server or Zimbra account's
 /// server; where its calendars and contacts are; where an own identity provider's sign-in and
 /// tokens go), sorted, so the order in the file does not
@@ -171,6 +172,11 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             })
             .unwrap_or_default()
     };
+    // (The name its servers are given with the password, where that isn't its address.)
+    let user = |a: &Account| {
+        let user = mailcraft_host::secrets::user_of(a);
+        if user.eq_ignore_ascii_case(a.email.trim()) { String::new() } else { format!("\u{1}user={}", f(&user)) }
+    };
     let mut lines: Vec<String> = mailbox
         .accounts
         .iter()
@@ -186,6 +192,7 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                     + &zimbra(a)
                     + &dav(a)
                     + &own(a)
+                    + &user(a)
                     + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", f(&g.id), f(&g.provider))).unwrap_or_default()
             )
         })

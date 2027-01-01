@@ -14,22 +14,29 @@
 //! owner acts: Send/Receive is held until it has answered ([`MailApp::hold_for_secrets`]), and a
 //! secret written this session goes into the answers as it is written.
 //!
-//! The one-time move of secrets filed under their old names to the names bound to servers
-//! (`ui.sign_ins_bound`) is done by the same thread, since it too reads the store.
+//! The one-time moves of secrets filed under their old names, to the names bound to servers
+//! (`ui.sign_ins_bound`) and to those that say the user too (`ui.sign_ins_unnamed`), are done by the same
+//! thread, since they too read the store.
 
 use std::sync::mpsc;
 
 use serde_json::Value;
 
 use super::{Id, MailApp, SecretStore, StoreTrouble};
+use crate::unconfirmed::digest;
 
 /// What one background read of the store brought back.
+#[derive(Default)]
 pub(crate) struct SecretRead {
     /// Each key asked for, with what was found under it (nothing when it isn't there or the
     /// store refused).
     pub(crate) answers: Vec<(String, Option<String>)>,
     /// The new names of secrets moved from their old names.
     pub(crate) moved: Vec<String>,
+    /// The old names nothing is kept under any more.
+    pub(crate) left: Vec<String>,
+    /// The new names whose old ones have nothing left to move.
+    pub(crate) settled: Vec<String>,
     /// Whether the move from the old names was part of it.
     pub(crate) migrated: bool,
     /// Why the store couldn't be used, when it said.
@@ -39,7 +46,7 @@ pub(crate) struct SecretRead {
 /// One key to read, and the old name to move a secret from first.
 struct Ask {
     key: String,
-    old: Option<String>,
+    old: Vec<String>,
 }
 
 /// The reading itself; runs on a thread of its own, and may wait on the store for a long time.
@@ -48,11 +55,11 @@ fn read(store: &dyn SecretStore, asks: Vec<Ask>, forget: Vec<String>, migrated: 
     for key in forget {
         store.delete(&key);
     }
-    let (mut answers, mut moved) = (Vec::new(), Vec::new());
-    for Ask { key, old } in asks {
-        if let Some(old) = old
-            && let Some(secret) = store.get(&old).filter(|s| !s.is_empty())
-        {
+    let (mut answers, mut moved, mut left, mut settled) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    'asks: for Ask { key, old } in asks {
+        let moves = !old.is_empty();
+        for old in old {
+            let Some(secret) = store.get(&old).filter(|s| !s.is_empty()) else { continue };
             match store.set(&key, &secret) {
                 Ok(()) => {
                     store.delete(&old);
@@ -68,8 +75,12 @@ fn read(store: &dyn SecretStore, asks: Vec<Ask>, forget: Vec<String>, migrated: 
         }
         let secret = store.get(&key).filter(|s| !s.is_empty());
         answers.push((key, secret));
+        // (A store that is shut, or in part, may hold what isn't found.)
+        if moves && (moved.contains(&key) || store.state() == crate::StoreState::Open) {
+            settled.push(key.clone());
+        }
     }
-    SecretRead { answers, moved, migrated, trouble: store.take_trouble() }
+    SecretRead { answers, moved, left, settled, migrated, trouble: store.take_trouble() }
 }
 
 impl MailApp {
@@ -99,12 +110,21 @@ impl MailApp {
                     let kind = *kind;
                     Ask {
                         key: Self::secret_key(kind, a),
+                    let key = Self::secret_key(kind, a);
+                    // (An IMAP account's from before the name said the user is that account's only if
+                    // the account is as it was then.)
+                    let nameless = mailcraft_host::secrets::nameless_secret_key(kind, a);
+                    let as_then = self.ui.sign_ins_unnamed.as_ref().is_some_and(|names| names.contains(&digest(key.as_bytes())));
+                    let (nameless, known) = (nameless.clone().filter(|_| as_then), nameless.is_none() || as_then);
                         // (An Exchange server account is newer than the old names: nothing moves to it;
                         // nor to either of two accounts with one address: the old name doesn't say
                         // whose it was, AU3-03.)
-                        old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
+                        old: (migrate && known && kind != "smtp" && !self.address_shared(&a.email))
                             .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
-                            .flatten(),
+                            .flatten()
+                            .into_iter()
+                            .chain(nameless)
+                            .collect(),
                     }
                 })
             })
@@ -117,7 +137,7 @@ impl MailApp {
             .iter()
             .filter(|a| a.goa.is_none())
             .filter(|a| a.oauth.as_ref().is_some_and(|o| o.has_secret && o.provider == mailcraft_model::OAuthProvider::Custom));
-        asks.extend(clients.map(|a| Ask { key: Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a), old: None }));
+        asks.extend(clients.map(|a| Ask { key: Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a), old: Vec::new() }));
         // What an earlier version filed under a JMAP account's names (a password moved there from
         // its old name, before the filter above) is removed unread, so that none of it stays.
         let forget: Vec<String> = self
@@ -136,7 +156,7 @@ impl MailApp {
             .iter()
             .filter_map(|c| c.subscription.as_ref().map(|sub| (c.id, sub)))
             .take(mailcraft_model::subscription::MAX_SUBSCRIBED);
-        asks.extend(subscribed.map(|(id, sub)| Ask { key: sub.secret_name(id), old: None }));
+        asks.extend(subscribed.map(|(id, sub)| Ask { key: sub.secret_name(id), old: Vec::new() }));
         let (send, receive) = mpsc::channel();
         let job = std::thread::Builder::new().name("secret-read".into()).spawn(move || {
             let _ = send.send(read(&*store, asks, forget, migrate));
@@ -149,9 +169,26 @@ impl MailApp {
 
     /// Once a frame: take in what the read brought, and start the read for a mailbox that has
     /// not had one (and again when remembering is switched on).
+    /// Once, when this version first sees the owner's mailbox: whose entries from before an IMAP
+    /// account's name in the store said the user may be moved to the one that does. They were
+    /// kept for the accounts as they are at that moment, as far as can be known; for one changed after
+    /// that, or whose old name is another's too, nothing says whose the entry is, and the owner is asked.
+    fn note_unnamed_sign_ins(&mut self) {
+        use mailcraft_host::secrets::nameless_secret_key;
+        if self.ui.sign_ins_unnamed.is_some() || self.opening.is_some() || self.services.secrets.is_none() || !self.opened_own_mailbox() {
+            return;
+        }
+        let accounts = &self.session.mailbox.accounts;
+        let old = |a: &mailcraft_model::Account| nameless_secret_key("password", a);
+        let alone = |a: &&mailcraft_model::Account| old(a).is_some() && accounts.iter().filter(|b| old(b) == old(a)).count() == 1;
+        let names = |a: &mailcraft_model::Account| ["password", "refresh"].map(|kind| digest(Self::secret_key(kind, a).as_bytes()));
+        self.ui.sign_ins_unnamed = Some(accounts.iter().filter(alone).flat_map(names).collect());
+    }
+
     pub(crate) fn secrets_tick(&mut self) {
         self.poll_dav_forgetting();
         self.poll_secret_read();
+        self.note_unnamed_sign_ins();
         if self.secret_read.is_some() || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
             return;
         }
@@ -204,6 +241,11 @@ impl MailApp {
             }
             if brought.migrated {
                 self.ui.sign_ins_bound = true;
+            self.ui.remembered_keys.retain(|key| !brought.left.contains(key));
+            if let Some(names) = self.ui.sign_ins_unnamed.as_mut().filter(|names| !names.is_empty()) {
+                let settled: Vec<String> = brought.settled.iter().map(|key| digest(key.as_bytes())).collect();
+                names.retain(|name| !settled.contains(name));
+            }
             }
             if let Some(trouble) = brought.trouble {
                 self.note_secret_trouble(trouble);
