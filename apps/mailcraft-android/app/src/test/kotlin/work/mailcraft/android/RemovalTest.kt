@@ -208,10 +208,14 @@ class RemovalTest {
         assertFalse("the count isn't on disk", removals(prefs).begin())
         assertTrue("the mark is", removals(prefs).underWay)
         prefs.refuses = false
+        // The disk takes no more: the mark that stands is as good, and isn't emptied to be written again.
+        val mark = File(tmp.root, "removals")
+        assertTrue(mark.setWritable(false))
         assertTrue(removals(prefs).begin())
+        assertTrue(removals(prefs).underWay)
+        assertTrue(mark.setWritable(true))
         assertEquals(1, prefs.disk["count"])
         // A disk that takes nothing: the mark stands, and is said to.
-        val mark = File(tmp.root, "removals")
         assumeTrue(mark.setReadOnly() && tmp.root.setReadOnly() && !File(tmp.root, "x").runCatching { createNewFile() }.getOrDefault(false))
         try {
             assertFalse(removals(prefs).end())

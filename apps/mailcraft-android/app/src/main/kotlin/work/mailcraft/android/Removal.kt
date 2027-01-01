@@ -45,7 +45,8 @@ internal class Removals(private val prefs: SharedPreferences, private val file: 
     @SuppressLint("UseKtx")
     override fun begin(): Boolean {
         val counted = prefs.edit().putInt(COUNT, if (underWay) current else current + 1).commit()
-        val marked = runCatching {
+        // (A mark that stands is left alone: to write it again would empty it first.)
+        val marked = underWay || runCatching {
             FileOutputStream(file).use {
                 it.write(UNDER_WAY)
                 it.fd.sync()
