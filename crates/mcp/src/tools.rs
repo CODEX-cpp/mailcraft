@@ -785,8 +785,9 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
                         let _ = exec(b, "compose.close", this);
                         ToolResult::error(format!("{why}. The message is in Drafts"))
                     }
-                    Err(_) => ToolResult::error(format!(
-                        "{why}. The message is still open in MailCraft (look in Drafts, if MailCraft closed), unless it was sent"
+                    // (Somebody else may have closed it meanwhile: where it is now isn't known.)
+                    Err(unsaved) => ToolResult::error(format!(
+                        "{why}. The message couldn't be saved to Drafts ({unsaved}), so where it is now isn't known: look in the messages being written in MailCraft, in Drafts and in Sent Items"
                     )),
                 };
             }
