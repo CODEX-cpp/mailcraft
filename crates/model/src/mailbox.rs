@@ -2347,14 +2347,15 @@ impl Mailbox {
 
     /// An empty mailbox with one local account, its standard folders and a calendar.
     pub fn with_local_account(display_name: &str, email: &str) -> Mailbox {
-        Mailbox::with_local_account_after(display_name, email, &Mailbox::default())
+        Mailbox::with_local_account_from(display_name, email, 1)
     }
 
-    /// [`Mailbox::with_local_account`] in the place of `old`, whose ids it gives to nothing of its own.
-    pub fn with_local_account_after(display_name: &str, email: &str, old: &Mailbox) -> Mailbox {
+    /// [`Mailbox::with_local_account`] that gives no id below `first`: for one that takes the place
+    /// of another, whose ids something outside it may still name.
+    pub fn with_local_account_from(display_name: &str, email: &str, first: Id) -> Mailbox {
         // A new mailbox: its IMAP accounts keep the window they are given from the start (#653).
         let mut mb = Mailbox { imap_windowed: true, ..Mailbox::default() };
-        mb.ids_after(old);
+        mb.ids_from(first);
         mb.add_account(Account { name: email.to_string(), email: email.to_string(), display_name: display_name.to_string(), ..Default::default() });
         mb
     }
@@ -2363,6 +2364,13 @@ impl Mailbox {
     /// older mailbox brought back by Undo, beside mail that came since).
     pub fn ids_after(&mut self, other: &Mailbox) {
         self.next_id = self.next_id.max(other.next_id);
+    }
+
+    /// Give no id below `first` from now on (one out of range changes nothing).
+    pub fn ids_from(&mut self, first: Id) {
+        if first <= MAX_ID {
+            self.next_id = self.next_id.max(first);
+        }
     }
 
     /// The highest id handed out so far: one given to a message added from now on is higher

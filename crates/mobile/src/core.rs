@@ -508,9 +508,17 @@ impl Core {
         let events = self.events.clone();
         self.call(move |session| {
             // Both are tried, so that one failing doesn't leave the other undone.
+            let first = session.mailbox.last_id_handed_out().saturating_add(1);
             let signed_in = sync.forget_sign_ins(session);
             let removed = match &keep {
-                Some(keep) => keep.delete_all(),
+                Some(keep) => {
+                    // (Kept on disk before anything goes, for a start after this one was cut short.)
+                    keep.number_from(first);
+                    let gone = keep.delete_all();
+                    // (Again, should the disk have been too full for it before.)
+                    keep.number_from(first);
+                    gone
+                }
                 None => Ok(()),
             };
             // Whatever came of it, the session lets go of the mail: some or all of its files may
@@ -519,7 +527,7 @@ impl Core {
             // the names of sign-ins still in the store are kept by `sync` for the retry.
             // It goes on counting from the old one's numbers: an answer the owner gave about a message,
             // or a notification's button, never comes to be about another that got its number.
-            let fresh = mailcraft_model::Mailbox::with_local_account_after("", "", &session.mailbox);
+            let fresh = mailcraft_model::Mailbox::with_local_account_from("", "", first);
             session.replace_mailbox(fresh, None);
             // A notification not yet read from the queue is about mail that is gone: the app, which
             // takes the ones it shows away once this returns, must not show it after that.
