@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-mfgm-4pqx-f52h: the bridge's check of the app is bound to the connection, so a program on another loopback address that relays the challenge gets neither the key nor a request |

@@ -1,0 +1,1 @@
+- The MCP bridge (`mailcraft-cli mcp --connect`) no longer sends the control key to a program on another loopback address that passes its challenge on to the app; the app and `mailcraft-cli` must now be of the same release ([GHSA-mfgm-4pqx-f52h](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-mfgm-4pqx-f52h)).

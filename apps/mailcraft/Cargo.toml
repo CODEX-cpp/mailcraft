@@ -68,6 +68,8 @@ mailcraft-jmap = { workspace = true, features = ["stand-in"] }
 # The window reading an Exchange server account through a host, against the strict stand-in
 # for Exchange Web Services behind a loopback server (`mailcraft_ews::standin`): in a test's build only.
 mailcraft-ews = { workspace = true, features = ["stand-in"] }
+# The MCP bridge, against the real control port: a relay without the key is sent none.
+mailcraft-mcp = { workspace = true }
 # A sign-in the provider refuses, as `mailcraft-net` says it.
 mailcraft-proto = { workspace = true }
 mailcraft-charset = { workspace = true }

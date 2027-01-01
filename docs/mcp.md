@@ -23,7 +23,10 @@ start one app with `--control` and have each client run `mcp --connect`.
 
 With `--connect`, the bridge sends the app's control key, which it reads from
 `MAILCRAFT_CONTROL_KEY` or from the key file the app writes at start. It sends the key only to
-loopback addresses; see [Keys](control-protocol.md#keys). A request is sent again on a new
+loopback addresses, and only once the app has proved it holds the key on that very connection
+(`auth.challenge`): a program on another loopback address that passes the challenge on to the app
+is sent neither the key nor a request. The app and `mailcraft-cli` must be of the same release;
+see [Keys](control-protocol.md#keys). A request is sent again on a new
 connection only when it never reached the app (the connection could not be made, or the request
 could not be written); once it was written, a connection lost before the answer is an error that
 says the app may have run it, and the request is not sent a second time.

@@ -728,9 +728,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   people invited.
 - **The bridge checks the app.** The MCP bridge (`mailcraft-cli mcp --connect`) sends the control
   key only to a program that has proved it holds it: it sends a random nonce and the app answers
-  HMAC-SHA256 over it keyed with the control key (`auth.challenge`,
-  [control protocol](control-protocol.md#keys)). A program that only took the loopback port, before
-  the app or instead of it, gets neither the key nor a request.
+  HMAC-SHA256 keyed with the control key over the nonce, a direction label and both ends of that
+  TCP connection (`auth.challenge`, [control protocol](control-protocol.md#keys)). A program that
+  only took the loopback port, before the app or instead of it, gets neither the key nor a
+  request; nor does one on another loopback address (`[::1]`, another `127.x`) that passes the
+  challenge on to the app, since the app's answer names the relay's own connection
+  (GHSA-mfgm-4pqx-f52h).
 - Counts are bounded as well as sizes. A message keeps at most 2,000 recipients (`To`, `Cc` and
   `Bcc` together; `Reply-To` as many again), 500 categories and 4 MB of header fields
   (`crates/mime/src/parse.rs`, `header.rs`); the reading pane lists the first 50 names and draws 8

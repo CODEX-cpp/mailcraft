@@ -185,6 +185,9 @@ fn discard_rest_of_line(r: &mut BufReader<Timed>) {
 
 fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key: &str, first: Duration, agents_only: bool) {
     let Ok(read) = stream.try_clone() else { return };
+    // Both ends of this connection, as the bridge sees them the other way round: the proof names
+    // them, so it is no proof on any other connection (one a relay opened to pass a challenge on).
+    let ends = stream.peer_addr().ok().zip(stream.local_addr().ok());
     let mut out = stream;
     // One overall deadline from accept to the first authorised request; after it, none.
     let mut reader = BufReader::new(Timed { s: read, deadline: Some(Instant::now() + first) });
@@ -229,12 +232,17 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             writeln!(out, "{v}").is_ok()
         };
         // The bridge asks the app to prove it holds the key before it sends the key (or anything
-        // else): HMAC over the bridge's nonce. It needs no key itself and does not authorise the
-        // connection; the deadline for a first authorised request still runs.
+        // else): HMAC over the bridge's nonce and this connection's two ends. It needs no key
+        // itself and does not authorise the connection; the deadline for a first authorised
+        // request still runs.
         if method == "auth.challenge" {
             let nonce = params.get("nonce").and_then(Value::as_str).filter(|n| mailcraft_control_key::proof::valid_nonce(n));
-            let ok = nonce.map(|n| reply(json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, n)}})));
-            match ok {
+            let Some((bridge, app)) = ends else {
+                let _ = reply(json!({"ok": false, "error": "the connection's addresses are unknown, so nothing can be proved on it"}));
+                break;
+            };
+            let proof = |n: &str| json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, n, bridge, app), "version": 2}});
+            match nonce.map(|n| reply(proof(n))) {
                 Some(true) => continue,
                 Some(false) => break,
                 None => {

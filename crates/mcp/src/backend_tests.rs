@@ -76,12 +76,16 @@ fn fake_app(answer: impl Fn(&Value) -> Option<(Value, bool)> + Send + Sync + 'st
         for stream in listener.incoming().flatten() {
             let (tx, answer) = (tx.clone(), answer.clone());
             std::thread::spawn(move || {
+                let ends = json!([stream.peer_addr().unwrap().to_string(), stream.local_addr().unwrap().to_string()]);
                 let mut out = stream.try_clone().unwrap();
                 for line in BufReader::new(stream).lines() {
-                    let Ok(req) = serde_json::from_str::<Value>(&line.unwrap_or_default()) else { return };
+                    let Ok(mut req) = serde_json::from_str::<Value>(&line.unwrap_or_default()) else { return };
                     // The challenge is the bridge's own; the tests look at the requests.
                     if req["method"] != "auth.challenge" {
                         let _ = tx.send(req.clone());
+                    } else {
+                        // For `prove`: the connection's ends, the bridge's first.
+                        req["ends"] = ends.clone();
                     }
                     let Some((mut reply, close)) = answer(&req) else { return };
                     reply["id"] = req["id"].clone();
@@ -95,9 +99,12 @@ fn fake_app(answer: impl Fn(&Value) -> Option<(Value, bool)> + Send + Sync + 'st
     (port, rx)
 }
 
-/// What the real app answers to a challenge, holding `key`.
+/// What the real app answers to a challenge, holding `key`, on the connection `fake_app` names
+/// in `ends`.
 fn prove(req: &Value, key: &str) -> Value {
-    json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, req["params"]["nonce"].as_str().unwrap_or(""))}})
+    let end = |i: usize| req["ends"][i].as_str().unwrap().parse::<SocketAddr>().unwrap();
+    let nonce = req["params"]["nonce"].as_str().unwrap_or("");
+    json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, nonce, end(0), end(1)), "version": 2}})
 }
 
 fn fixed_key(key: &'static str) -> KeyFinder {

@@ -38,6 +38,8 @@ mod clipboard;
 mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
+#[cfg(test)]
+mod control_relay_tests;
 mod control_server;
 mod dav_find;
 #[cfg(test)]
