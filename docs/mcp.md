@@ -165,11 +165,16 @@ the selection.
 it: a message by its subject, an event, a contact, a task, a calendar, a folder, a file, an account
 by its address, never by its number alone. Mail that goes onto another account's server, or where
 other people read it, is named one by one; a question too long to read (900 characters) is refused,
-and the agent is told to do it in smaller steps. With more than one account, a send says which it
+and the agent is told to do it in smaller steps (a large move has to be split into several). With more than one account, a send says which it
 goes from. Text of a message or of the agent stands in quotation marks it can't close, and a
 character that shows as nothing is written as its code (`<U+200B>`); an address is written as it
 goes over the wire (`xn--`). A yes to what is done with messages holds while they say what they
-said: a draft written to meanwhile is asked about again.
+said: a draft written to meanwhile is asked about again. What is selected is named only for a command
+that takes it. A param no command has is quoted, and one whose name can't be a param's is refused.
+
+**Drafts stay in their mailbox.** A draft is neither moved nor copied into a Microsoft account or an
+Exchange server account from another one, for an agent or the owner: the next Send/Receive would put
+it, files and all, on that server. To send it from there, choose that account in From.
 
 **Whose a place is.** A calendar or an address book counts as one other people read unless its
 server said it is the account's own: on a calendar and contacts server (CalDAV, CardDAV) that its

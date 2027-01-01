@@ -101,7 +101,14 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   names one (`startZone`, `endZone`). When either zone, the calendar's or this computer's, has
   changed by the owner's yes, nothing runs (`{"ok": false, "error": "the time zone … has changed
   since the owner was asked …"}`), unless it is to delete or move mail or to empty or delete a
-  folder, where no such time counts, or to save the appointment in a window, which keeps its moment.
+  folder, where no such time counts, or to save the appointment in a window, which keeps its moment;
+- a question longer than 900 characters is not asked: the call is refused. Everything is named, so
+  a large move, copy or deletion, or one that writes to many people, has to be split into calls of a
+  few messages, events or people each;
+- a command that takes the first account, the selected meeting or the message being read when its
+  call names none has that put in the call before the question, which names it. An `account`,
+  `event` or `message` that is there and is no id (text, `0`, a negative or a broken number) is
+  refused, and so is `ui.sync` with a password and no `account`.
 
 A request without `agent` is the owner's own script, as before, unless the window was started
 with `--control-agents-only` (or `MAILCRAFT_CONTROL_AGENTS_ONLY=1`): then every request is an
