@@ -498,3 +498,35 @@ fn undo_takes_back_the_marks_and_never_what_came_of_the_send() {
         }
     }
 }
+
+/// Send Again of a message that may have gone, undone and redone before anything is sent: the
+/// warning comes back, and goes again. That of a later attempt is never taken away, by either.
+#[test]
+fn redo_lets_go_what_undo_held_again_and_never_what_a_later_attempt_did() {
+    let lost = |s: &mut Session, a, id| apply(s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    let held = |s: &Session, id| !s.mailbox.message(id).unwrap().held.is_empty();
+    let again = || {
+        let (mut s, a) = imap();
+        let id = queued(&mut s, a);
+        lost(&mut s, a, id);
+        s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+        (s, a, id)
+    };
+    let (mut s, a, id) = again();
+    for (command, is) in [("edit.undo", true), ("edit.redo", false), ("edit.undo", true), ("edit.redo", false)] {
+        s.run(command, &json!({})).unwrap();
+        assert_eq!((held(&s, id), to_send(&s, a).is_empty()), (is, is), "{command}");
+    }
+    // Tried again after that, and its answer lost once more.
+    lost(&mut s, a, id);
+    for command in ["edit.undo", "edit.redo", "edit.undo", "edit.redo"] {
+        let _ = s.run(command, &json!({}));
+        assert!(held(&s, id), "{command}");
+    }
+    // The answer of an attempt under way while it was undone, which says the same as the one before.
+    let (mut s, a, id) = again();
+    s.run("edit.undo", &json!({})).unwrap();
+    lost(&mut s, a, id);
+    let _ = s.run("edit.redo", &json!({}));
+    assert!(held(&s, id) && to_send(&s, a).is_empty());
+}

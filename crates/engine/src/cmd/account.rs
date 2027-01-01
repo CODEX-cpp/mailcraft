@@ -2806,6 +2806,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         || !result.placed.is_empty()
         || !result.unplaced.is_empty();
     let gmail_moves = gmail_moves_go(s, account);
+    for ids in [&result.unsure, &result.refused.iter().map(|(id, _)| *id).collect(), &result.refused_unsent.iter().map(|(id, _)| *id).collect()] {
+        s.hold_is_the_servers(ids);
+    }
     let clock = s.rule_clock();
     // What the account had before the run's new mail, as an earlier piece of it found it.
     let had = s.run_had.remove(&account);

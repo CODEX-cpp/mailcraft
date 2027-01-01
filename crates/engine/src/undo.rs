@@ -70,9 +70,10 @@ pub(crate) struct Touched {
     /// Of those, the ones whose read mark, flag, answered mark or flag's date it changed, and
     /// which of the four: undone, only those go back, and the others stay as they are by then.
     changed_flags: BTreeMap<Id, [bool; 4]>,
-    /// Of those, the ones it held in the Outbox or let go from there (Send Again): undone, only
-    /// these are let go or held again.
-    changed_hold: BTreeSet<Id>,
+    /// Of those, the ones it held in the Outbox or let go from there (Send Again), with what it left
+    /// them held with (empty: nothing): undone, only these are let go or held again, and only while
+    /// that is still so: what came of an attempt since stays.
+    changed_hold: BTreeMap<Id, String>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
     changed_folders: BTreeSet<Id>,
@@ -104,6 +105,15 @@ pub(crate) struct Touched {
     changed_events: BTreeSet<Id>,
     /// The calendars it made, took away, or gave to or took from a server (#209).
     changed_calendars: BTreeSet<Id>,
+}
+
+impl Touched {
+    /// What messages `ids` are held with is no longer the step's to change.
+    pub(crate) fn forget_hold(&mut self, ids: &[Id]) {
+        for id in ids {
+            self.changed_hold.remove(id);
+        }
+    }
 }
 
 /// A message's categories, whether it is marked as forwarded, and what its IMAP server said of them.
@@ -261,7 +271,7 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                     t.follow_up_changed.insert(id);
                 }
                 if a.held != b.held {
-                    t.changed_hold.insert(id);
+                    t.changed_hold.insert(id, a.held.clone());
                 }
                 let flags = [a.read != b.read, a.flag != b.flag, a.answered != b.answered, a.flag_due != b.flag_due];
                 if flags.contains(&true) {
@@ -736,7 +746,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let deleted_again = |m: &Message| touched.redo && touched.changed_messages.contains(&m.id);
     let stays_beside = |before: &Message, m: &Message| {
         let gone = crate::cmd::graph_send::held_as_perhaps_gone(m);
-        let not_its_hold = crate::cmd::graph_send::may_have_gone(m) || !touched.changed_hold.contains(&m.id);
+        let not_its_hold = touched.changed_hold.get(&m.id) != Some(&m.held);
         before.blind_sent != m.blind_sent || (before.held != m.held && not_its_hold && (gone || !before.draft))
     };
     let in_doubt = |m: &Message| {

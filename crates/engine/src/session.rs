@@ -6055,6 +6055,14 @@ impl Session {
         }
     }
 
+    /// A server said how the sending of these messages went: what they are held with is its word
+    /// from now on, and no step's to put back or take away (#3632).
+    pub(crate) fn hold_is_the_servers(&mut self, ids: &[Id]) {
+        for step in self.history.iter_mut().chain(self.redo.iter_mut()).filter(|_| !ids.is_empty()) {
+            step.touched.forget_hold(ids);
+        }
+    }
+
     /// Changes with every step done, undone, redone or forgotten: a question about the next
     /// undo or redo is about that step only while this stays the same (#473).
     pub fn undo_steps_moved(&self) -> u64 {
