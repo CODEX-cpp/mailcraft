@@ -4904,7 +4904,7 @@ pub(crate) fn sends_events(before: &Mailbox, after: &Mailbox) -> bool {
 
 /// What a command did that its grant didn't cover: mail put into an Outbox (it would be sent),
 /// or messages gone for good. Checked by [`Session::run`](crate::Session::run) for agents.
-pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Option<Class> {
+pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Option<Class> {
     if !allow.contains(&Class::Send) {
         let outboxes: Vec<Id> = after.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
         if !outboxes.is_empty() {
@@ -4933,9 +4933,10 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
         if changes_shared_tasks(before, after) {
             return Some(Class::Send);
         }
-        // Something put, by whatever path, where others read it within its own account
-        //.
-        if others::puts(before, after) {
+        // Something put, by whatever path, where others read it within its own account.
+        // (Another mailbox in view puts nothing anywhere: what it holds was where it is, and the
+        // owner said yes to it.)
+        if !matches!(id, "file.open" | "file.new") && others::puts(before, after) {
             return Some(Class::Send);
         }
     }

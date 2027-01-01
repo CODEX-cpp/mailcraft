@@ -290,3 +290,18 @@ fn a_category_changed_on_mail_others_see_is_asked_about() {
     answer_categories(&mut w.s, private, false).unwrap();
     assert_eq!(agent::check(&w.s, "mail.categorize", &json!({"ids": [w.in_theirs], "category": "Urgent"}), &[]), Verdict::Run);
 }
+
+/// The owner said yes to opening a mailbox: what it holds was where it is.
+#[test]
+fn a_mailbox_the_owner_said_yes_to_opens() {
+    let w = world();
+    let data = mailcraft_engine::io::write_mailbox(&w.s.mailbox).unwrap();
+    let data = mailcraft_charset::base64::STANDARD.encode(data);
+    let mut s = Session::empty();
+    s.agent = Some(vec![Class::Mailbox]);
+    s.run("file.open", &json!({"name": "mine.mailcraft", "data": data})).unwrap();
+    assert!(s.mailbox.messages.values().any(|m| m.subject == "Rota"));
+    let mut s = Session::empty();
+    s.agent = Some(vec![Class::Mailbox]);
+    s.run("file.new", &json!({})).unwrap();
+}
