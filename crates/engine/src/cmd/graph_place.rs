@@ -100,8 +100,11 @@ pub(crate) fn unreadable_waiting(s: &Session, account: Id) -> Vec<String> {
             continue;
         }
         spent = spent.saturating_add(m.size());
-        if m.kept.as_deref().is_some_and(|k| k.failed) || !s.parts_readable(m) {
-            let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(80).collect();
+        let subject = || m.subject.chars().filter(|c| !c.is_control()).take(80).collect::<String>();
+        if crate::session::clear_to_be_encrypted(m) && s.placeable(m).is_err() {
+            said.push(format!("\"{}\" stays on this computer: it is to be Encrypted and isn't yet", subject()));
+        } else if m.kept.as_deref().is_some_and(|k| k.failed) || !s.parts_readable(m) {
+            let subject = subject();
             said.push(format!("Couldn't put \"{subject}\" on the server: it couldn't be read on this computer"));
         } else {
             taken += 1;

@@ -2231,6 +2231,15 @@ pub enum ReadIn {
     Window(u64),
 }
 
+/// Why a message that is to be Encrypted isn't put on a server.
+const CLEAR_TO_BE_ENCRYPTED: &str = "it is to be Encrypted and isn't yet, so no server is given it";
+
+/// Whether `m`, loaded whole, is to be Encrypted (or is kept on this computer for that) and isn't:
+/// what a server would be given of it is its clear text.
+pub(crate) fn clear_to_be_encrypted(m: &Message) -> bool {
+    (m.encrypt == Some(true) || m.encrypt_with.is_some() || m.local_only) && !crate::cmd::encrypting::kept_encrypted(m)
+}
+
 impl Session {
     /// Message `id` was read in `place` at the width and in the theme `env`, its text part shown
     /// instead of its HTML when `as_text` (the host says so each time it shows it, and only when
@@ -4301,9 +4310,14 @@ impl Session {
     /// one read, and the copy it is being moved out of may hold them
     /// ([`crate::cmd::mail::check_again::source_may_hold`]). That copy is asked for them first
     /// ([`Session::ask_for_lost_originals`]), and goes only once nothing can be lost with it:
-    /// made of its parts the copy would be taken for the message.
+    /// made of its parts the copy would be taken for the message. An error for a message to be
+    /// Encrypted that isn't yet, wherever it was moved from or queued by: this is the one way a message
+    /// of the mailbox is put on a server otherwise than by sending it or saving it as a draft.
     pub(crate) fn placeable(&self, m: &Message) -> Result<Option<Arc<Message>>, CmdError> {
         let whole = self.loaded_to_write(m.id)?;
+        if clear_to_be_encrypted(&whole) {
+            return Err(crate::cmd::fail(CLEAR_TO_BE_ENCRYPTED));
+        }
         let fell_back = m.original.is_some() && whole.original.is_none();
         Ok((!fell_back || !crate::cmd::mail::check_again::source_may_hold(&self.mailbox, m.id)).then_some(whole))
     }

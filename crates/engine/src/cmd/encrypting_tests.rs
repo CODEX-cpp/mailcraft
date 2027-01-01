@@ -629,7 +629,7 @@ fn several_keys_that_came_with_mail_stop_the_send_until_the_owner_says_which() {
     assert_eq!(conflicts[0].candidates.len(), 2);
     // Send is refused and says so; an agent has nothing to answer it with.
     let e = s.run("compose.send", &json!({})).unwrap_err().to_string();
-    assert!(e.contains("maya@lumen.example") && e.contains("several different keys"), "{e}");
+    assert!(e.contains("maya@lumen.example") && e.contains("is known to be theirs"), "{e}");
     assert!(s.compose.is_some());
     // The answer is the owner's, in the window: that key is theirs from then on.
     s.set_key_chosen("maya@lumen.example", SignatureFormat::Smime, &"11".repeat(32)).unwrap();
@@ -2039,7 +2039,6 @@ fn a_draft_to_be_encrypted_moved_into_an_outbox_is_never_handed_over_as_one_that
             s.run("mail.move", &json!({"ids": [id], "folder": outbox})).unwrap();
             let m = s.mailbox.message(id).unwrap();
             assert!(m.draft && m.encrypt == Some(true) && !m.sealed_draft, "{kind:?}");
-            s.send_hold_unanswered(a);
             let holds = matches!(kind, AccountKind::Imap | AccountKind::Jmap);
             let sends = crate::cmd::graph_send::sends(&s, a);
             assert_eq!(sends.len(), usize::from(!holds), "{kind:?}");
@@ -2050,6 +2049,79 @@ fn a_draft_to_be_encrypted_moved_into_an_outbox_is_never_handed_over_as_one_that
             if kind == AccountKind::Imap {
                 assert!(crate::cmd::account::sync_request(&s, a).unwrap().outbox.is_empty());
             }
+            // A run begins: it is held, with what to do, and handed over no more.
+            s.send_hold_unanswered(a);
+            assert_eq!(s.mailbox.message(id).unwrap().held, mailcraft_model::DRAFT_MOVED_INTO_OUTBOX, "{kind:?}");
+            assert!(crate::cmd::graph_send::sends(&s, a).is_empty(), "{kind:?}");
+        }
+    }
+}
+
+/// A message to be Encrypted that isn't yet, a draft or one waiting to go: no move and no copy puts it on a
+/// server, into any folder of any other account, and one queued for it all the same (by an older
+/// build) never goes up. One that is Encrypted goes as its Encrypted bytes, and one that was never to
+/// be goes as ever.
+#[test]
+fn what_is_to_be_encrypted_never_goes_up_by_a_move_or_a_copy() {
+    use crate::cmd::encrypting::Sealer as _;
+    use mailcraft_model::Queued;
+    for kind in ["imap", "microsoft"] {
+        for (draft, encrypt, sealed) in [(true, true, false), (false, true, false), (false, true, true), (false, false, false)] {
+            let what = format!("{kind} draft {draft} encrypt {encrypt} sealed {sealed}");
+            let (mut s, a) = imap();
+            let params = match kind {
+                "imap" => json!({"email": "ada@work.example", "incoming": {"host": "imap.work.example"}}),
+                _ => json!({"email": "ada@work.example", "kind": "microsoft"}),
+            };
+            let b = s.run("account.add", &params).unwrap()["id"].as_u64().unwrap();
+            let from = s.mailbox.folder_of_kind(a, if draft { FolderKind::Drafts } else { FolderKind::Outbox }).unwrap();
+            let to = s.mailbox.folder_of_kind(b, FolderKind::Inbox).unwrap();
+            s.mailbox.folder_mut(to).unwrap().server = Some(mailcraft_model::ServerFolder { id: "F".into(), ..Default::default() });
+            let original = sealed.then(|| {
+                mailcraft_model::Original::new(
+                    TestSealer.seal(SignatureFormat::Smime, "ada@mail.example", b"Content-Type: text/plain\r\n\r\nHi", NOW).unwrap(),
+                )
+                .unwrap()
+            });
+            let message = || Message {
+                account: a,
+                folder: from,
+                subject: "Rota".into(),
+                draft,
+                encrypt: encrypt.then_some(true),
+                original: original.clone(),
+                body: mailcraft_model::Body { text: "for you alone".into(), html: None },
+                ..Default::default()
+            };
+            let goes = !encrypt || sealed;
+            let up = |s: &Session| {
+                let imap = crate::cmd::account::sync_request(s, b).map(|r| r.places.len()).unwrap_or(0);
+                imap + crate::cmd::graph_place::place_changes(s, b, 10).0.len()
+            };
+            for command in ["mail.move", "mail.copy"] {
+                let id = s.mailbox.add_message(message()).unwrap();
+                let done = s.run(command, &json!({"ids": [id], "folder": to}));
+                let queued = s.mailbox.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { .. }));
+                assert_eq!(queued, goes, "{what} {command}: {done:?}");
+                assert_eq!(up(&s) > 0, goes, "{what} {command}");
+                s.mailbox.queued.clear();
+            }
+            // Queued already.
+            let mut m = message();
+            (m.account, m.folder, m.draft) = (b, to, false);
+            let id = s.mailbox.add_message(m).unwrap();
+            s.mailbox.queued.push(Queued::PlaceMessage {
+                account: b,
+                message: id,
+                marker: "mailcraft-place-1".into(),
+                copy: false,
+                from: None,
+                tries: 0,
+                stored: false,
+            });
+            assert_eq!(up(&s) > 0, goes, "{what}: queued already");
+            let said = crate::cmd::graph_place::unreadable_waiting(&s, b);
+            assert_eq!(said.iter().any(|t| t.contains("to be Encrypted")), !goes, "{what}: {said:?}");
         }
     }
 }

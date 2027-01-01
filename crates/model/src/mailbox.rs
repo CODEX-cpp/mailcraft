@@ -3941,6 +3941,9 @@ impl Mailbox {
             Some(not_downloaded_yet(&subject))
         } else if m.draft || m.server_draft.is_some() || (!m.held.is_empty() && !held_for_moving_in(&m.held)) {
             Some(format!("The draft \"{subject}\" stays in its own mailbox: send it from there"))
+        } else if (m.encrypt == Some(true) || m.encrypt_with.is_some()) && !m.sealed_draft && !m.has_original() {
+            // (What is here of it is its clear text, and that server is never given it.)
+            Some(format!("\"{subject}\" is to be Encrypted and isn't yet, so it can't be {doing} to another mailbox"))
         } else {
             None
         }
