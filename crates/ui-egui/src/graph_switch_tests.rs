@@ -849,3 +849,241 @@ fn why_the_copy_failed_is_said_in_the_windows_language() {
     assert!(lines.lock().unwrap().iter().all(|l| !l.contains("Zahlen 4711")));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A copy being written that never comes to an end, for the tests that only look at the hold.
+pub(crate) fn a_copy(app: &MailApp, account: Id) -> super::Copying {
+    // (The sender is kept for good: a dropped one ends the copy.)
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(tx);
+    super::Copying { account, answer: "switch".into(), path: "backup.mailcraft".into(), opening: app.session.openings(), rev: app.session.rev(), rx }
+}
+
+/// Every run that is asked for is answered, with what it was given to send sent, until `account` is
+/// on Graph. What was on the page meanwhile, if anything.
+fn until_switched(h: &mut Harness<'static, MailApp>, account: Id, runs: &Runs) -> Option<&'static str> {
+    let mut shown = None;
+    for _ in 0..40 {
+        shown = shown.or(page(h));
+        if !on_imap(h, account) {
+            return shown;
+        }
+        for (req, tx) in std::mem::take(&mut *runs.lock().unwrap()) {
+            let sent = req.outbox.iter().map(|m| m.id).collect();
+            let _ = tx.send(SyncResult { account: req.account.id, sent, ..Default::default() });
+        }
+        h.run_steps(1);
+    }
+    panic!("it never switched: {}", status(h));
+}
+
+/// Puts a message into `account`'s Outbox: something waits for the server.
+fn on_its_way(h: &mut Harness<'static, MailApp>, account: Id) -> Id {
+    let mb = &mut h.state_mut().session.mailbox;
+    let outbox = mb.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let to = vec![mailcraft_model::Address::new("", "kit@example.org")];
+    mb.add_message(Message { account, folder: outbox, to, subject: "On its way".into(), ..Default::default() }).unwrap()
+}
+
+/// With nothing waiting for the server, a run the owner stops, or one that had a problem with a
+/// folder, isn't said to be a server out of reach: nothing opens, and the switch goes on (#3335).
+#[test]
+fn a_run_that_was_stopped_or_had_a_problem_doesnt_hold_a_switch_nothing_waits_for() {
+    for stop in [true, false] {
+        let (mut app, account, dir) = app(&format!("run-over-{stop}"));
+        let runs = slow_imap(&mut app);
+        let mut h = window(app);
+        h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+        click(&mut h, "Switch");
+        // The page, looked up meanwhile, says what it waits for and no more.
+        h.state_mut().execute("ui.graphSwitch", json!({"account": account})).unwrap();
+        h.run_steps(2);
+        assert!(says(&h, "as soon as the Send/Receive or sign-in under way has ended"));
+        assert!(!says(&h, "can't reach its IMAP server") && !says(&h, "Switch without Them"));
+        click(&mut h, "Keep Waiting");
+        let (_, tx) = runs.lock().unwrap().pop().unwrap();
+        let over = if stop {
+            h.state_mut().execute("ui.cancelSync", json!({})).unwrap();
+            SyncResult { account, stopped: true, ..Default::default() }
+        } else {
+            SyncResult { account, errors: vec!["Couldn't read the folder Plans".into()], ..Default::default() }
+        };
+        tx.send(over).unwrap();
+        h.run_steps(1);
+        assert!(!status(&h).contains("can reach the server"), "{}", status(&h));
+        assert_eq!(until_switched(&mut h, account, &runs), None, "a page opened (stopped: {stop})");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The automatic Send/Receive calls a long run off so that what waits can go: that is no server out
+/// of reach either, and the switch follows once it has gone (#3335).
+#[test]
+fn a_run_called_off_for_what_waits_opens_no_page_and_the_switch_follows() {
+    let (mut app, account, dir) = app("called-off");
+    let runs = slow_imap(&mut app);
+    let mut h = window(app);
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    let (req, tx) = runs.lock().unwrap().pop().unwrap();
+    // It is bringing mail down.
+    tx.send(brings(&req, "Late news", true)).unwrap();
+    h.run_steps(2);
+    let id = on_its_way(&mut h, account);
+    click(&mut h, "Switch");
+    let cancel = h.state().services.sync_cancel.clone();
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !cancel.load(Ordering::Relaxed) {
+        assert!(std::time::Instant::now() < give_up, "the run wasn't called off");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run_steps(1);
+    }
+    tx.send(SyncResult { account, stopped: true, ..Default::default() }).unwrap();
+    h.run_steps(3);
+    assert_eq!(page(&h), None, "{}", status(&h));
+    assert!(on_imap(&h, account));
+    assert_eq!(runs.lock().unwrap()[0].0.outbox.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
+    assert_eq!(until_switched(&mut h, account, &runs), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Another account's mail is still being downloaded whole: no batch of it starts while the copy is
+/// written, which each would put out of date, and it goes on after (#3335).
+#[test]
+fn no_background_download_starts_while_the_copy_is_written_and_then_it_goes_on() {
+    let (mut app, account, dir) = app("copy-downloads");
+    app.session.driver.set_auto_sync(false);
+    let other = app.execute("account.add", json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64();
+    let other = other.unwrap();
+    app.passwords.insert(other, "an invented password".into());
+    let inbox = app.session.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    let f = app.session.mailbox.folder_mut(inbox).unwrap();
+    (f.remote, f.uid_validity) = ("INBOX".into(), 7);
+    let partly = Message { account: other, folder: inbox, uid: 42, received: NOW, unfetched: true, ..Default::default() };
+    app.session.mailbox.add_message(partly).unwrap();
+    let pending = copying_host(&mut app);
+    app.switch_to_graph(account, "switch").unwrap();
+    type Batches = Arc<Mutex<Vec<(bool, mpsc::Sender<mailcraft_model::sync::GraphFetchResult>)>>>;
+    let batches: Batches = Arc::default();
+    let kept = batches.clone();
+    app.services.imap_fetch = Some(Box::new(move |job| {
+        let (tx, rx) = mpsc::channel();
+        kept.lock().unwrap().push((job.request.background, tx));
+        rx
+    }));
+    let mut h = window(app);
+    h.run_steps(8);
+    assert!(batches.lock().unwrap().is_empty(), "a batch started under the copy");
+    let _ = written(&pending);
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while batches.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < give_up, "it never went on");
+        h.run_steps(1);
+    }
+    assert!(!on_imap(&h, account), "one copy was enough");
+    assert!(batches.lock().unwrap()[0].0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Later, said while the copy is written (by an agent or a script: the page has no such button
+/// then), is kept to: no switch follows, and Send/Receive goes on once the copy has ended (#3335).
+#[test]
+fn later_said_while_the_copy_is_written_stops_the_switch() {
+    for (command, named) in [("ui.switchToGraph", true), ("account.graphSwitch", true), ("account.graphSwitch", false)] {
+        let (mut app, account, dir) = app(&format!("copy-later-{command}-{named}"));
+        app.session.driver.set_auto_sync(false);
+        // (It was Later before as well: the answer, not a change of it, is what counts.)
+        app.session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Later;
+        let pending = copying_host(&mut app);
+        let mut h = window(app);
+        h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switch"})).unwrap();
+        let params = if named { json!({"account": account, "answer": "later"}) } else { json!({"answer": "later"}) };
+        h.state_mut().execute(command, params).unwrap();
+        h.run_steps(2);
+        assert_eq!(page(&h), None, "the page that said it would switch");
+        let (path, _) = written(&pending);
+        h.run_steps(6);
+        assert!(on_imap(&h, account), "{command}");
+        assert!(pending.lock().unwrap().is_none() && h.state().graph_switch_copy.is_none(), "{command}: copied again");
+        // The owner thinks again: the copy takes the place of the one that wasn't used.
+        h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switch"})).unwrap();
+        assert_eq!(written(&pending).0, path);
+        h.run_steps(6);
+        assert!(!on_imap(&h, account), "{}", status(&h));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Another account's Switch during a copy is refused with the reason and isn't noted; asked again
+/// after it, it is made (#3335).
+#[test]
+fn a_second_accounts_switch_waits_for_the_first_ones_copy() {
+    let (mut app, account, dir) = app("copy-second");
+    app.session.driver.set_auto_sync(false);
+    let second = app.execute(
+        "account.add",
+        json!({"email": "second@contoso.example", "auth": "oauth2", "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}, "outgoing": {"host": "smtp.office365.com", "port": 587, "security": "starttls"}}),
+    );
+    let second = second.unwrap()["id"].as_u64().unwrap();
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    h.state_mut().set_dialog(None);
+    h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switch"})).unwrap();
+    for command in ["ui.switchToGraph", "account.graphSwitch"] {
+        let refused = h.state_mut().execute(command, json!({"account": second, "answer": "switch"})).unwrap_err();
+        assert!(refused.contains("is being saved for a switch already"), "{command}: {refused}");
+    }
+    assert_eq!(h.state().session.mailbox.account(second).unwrap().graph_switch, GraphSwitch::NotAsked);
+    let _ = written(&pending);
+    h.run_steps(6);
+    assert!(!on_imap(&h, account) && on_imap(&h, second), "{}", status(&h));
+    h.state_mut().execute("ui.switchToGraph", json!({"account": second, "answer": "switch"})).unwrap();
+    let _ = written(&pending);
+    h.run_steps(6);
+    assert!(!on_imap(&h, second), "{}", status(&h));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Another mailbox takes the place of the one being copied: the hold is over at once, whether the
+/// copy ends or not (#3335).
+#[test]
+fn the_hold_ends_with_the_mailbox_it_was_for() {
+    let (mut app, account, dir) = app("copy-replaced");
+    app.session.driver.set_auto_sync(false);
+    let pending = copying_host(&mut app);
+    let runs = slow_imap(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    assert!(h.state_mut().execute("ui.sync", json!({"account": account})).is_err());
+    h.state_mut().session.replace_mailbox(same_mailbox_again(), None);
+    h.run_steps(2);
+    assert!(h.state().graph_switch_copy.is_none(), "still held");
+    h.state_mut().set_dialog(None);
+    let tokens = Tokens { access: "imap-token".into(), expires_at: mailcraft_time::now() + 3600, ..Default::default() };
+    h.state_mut().tokens.insert(account, tokens);
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    assert_eq!(runs.lock().unwrap().len(), 1);
+    assert!(on_imap(&h, account));
+    drop(pending);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Working offline, a switch with something waiting for the server stays noted, with nothing made or
+/// opened; back online what waits goes first and the switch follows (#3335).
+#[test]
+fn offline_a_switch_with_something_waiting_waits_until_mailcraft_is_online_again() {
+    let (mut app, account, dir) = app("offline");
+    let runs = slow_imap(&mut app);
+    app.session.prefs.offline = true;
+    let mut h = window(app);
+    on_its_way(&mut h, account);
+    click(&mut h, "Switch");
+    h.state_mut().set_dialog(None);
+    h.run_steps(8);
+    assert!(on_imap(&h, account) && runs.lock().unwrap().is_empty());
+    assert_eq!(page(&h), None);
+    assert_eq!(h.state().session.mailbox.account(account).unwrap().graph_switch, GraphSwitch::Switching);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "no backup yet");
+    h.state_mut().session.prefs.offline = false;
+    h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    assert_eq!(until_switched(&mut h, account, &runs), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
