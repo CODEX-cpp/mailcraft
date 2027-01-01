@@ -2146,6 +2146,39 @@ fn moved_messages_that_nothing_tells_apart_are_there_once_each() {
     assert!(ids.iter().all(|id| rig.message(*id).uid != 0));
 }
 
+/// Copies of which only the start came, filed under ids of the server's own: what a preview says and
+/// what files it shows prove nothing, so none is taken for that of one of two. The one message it may
+/// be that of takes it.
+#[test]
+fn a_copy_of_which_only_the_start_came_is_never_taken_for_one_of_two() {
+    for texts in [&["Hello.", "Hello. And more."][..], &["Hello. And more."]] {
+        let mut rig = Rig::new();
+        rig.imap.world().coremail = true;
+        rig.s.clock.now = Some(1_800_000_000);
+        for text in texts {
+            let made = json!({"account": rig.account, "to": "kit@example.org", "subject": "Alike", "body": text});
+            rig.s.run("mail.new", &made).unwrap();
+            rig.s.run("compose.send", &json!({})).unwrap();
+        }
+        let ids: Vec<Id> = rig.s.mailbox.messages.values().filter(|m| m.subject == "Alike").map(|m| m.id).collect();
+        the_server_files(&rig, true, true);
+        let mut request = sync_request(&rig.s, rig.account).unwrap();
+        request.password = PASSWORD.into();
+        let (mut totals, mut cut) = (SyncTotals::default(), 0);
+        mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |mut piece| {
+            for m in piece.folders.iter_mut().flat_map(|f| &mut f.new).filter(|m| m.subject == "Alike") {
+                (m.unfetched, m.body.text) = (true, "Hello.".into());
+                cut += 1;
+            }
+            apply_sync_part(&mut rig.s, &mut totals, piece).unwrap();
+        });
+        assert_eq!(cut, texts.len());
+        let taken = ids.iter().filter(|id| rig.message(**id).uid != 0).count();
+        let alone = texts.len() == 1;
+        assert_eq!((taken, rig.here("Alike")), if alone { (1, 1) } else { (0, 4) }, "{texts:?}");
+    }
+}
+
 /// Messages sent in one second, alike in all but the file each carries.
 fn send_alike(rig: &mut Rig, files: &[&str]) -> Vec<Id> {
     let files: Vec<(&str, &str)> = files.iter().map(|file| ("list.bin", *file)).collect();

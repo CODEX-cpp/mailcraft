@@ -4054,7 +4054,8 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
         // Any other message is known to be there already, so the first takes it.
         let may_be: Vec<(usize, &Message)> =
             expected.iter().enumerate().filter_map(|(at, id)| waiting(id).filter(|m| loose(m)).map(|m| (at, m))).collect();
-        let says_it = |m: &Message| m.shown_text().trim() == theirs.shown_text().trim();
+        // (Of one that isn't here whole, neither its text nor its files say whose it is.)
+        let says_it = |m: &Message| !theirs.partly_here() && m.shown_text().trim() == theirs.shown_text().trim();
         let best = |named: bool| -> Vec<(usize, &Message)> {
             may_be.iter().copied().filter(|(_, m)| says_it(m) && may_have_same_files(m, theirs, named)).collect()
         };
