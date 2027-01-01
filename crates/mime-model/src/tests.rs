@@ -218,6 +218,7 @@ fn message() -> impl Strategy<Value = Message> {
             fresh_stamps: false,
             sent_clear: false,
             sent_kept: false,
+            went_from_here: false,
             sent_kept_by: None,
             sent_moved_from: None,
             hops_kept: false,

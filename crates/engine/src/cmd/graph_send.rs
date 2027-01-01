@@ -442,6 +442,9 @@ pub fn send_done_at(
                 changed = true;
             }
             mb.mark_answered(done.message);
+            if let Ok(m) = mb.message_mut(done.message) {
+                m.went_from_here = true;
+            }
             if let Some(now) = now {
                 mb.follow_up_sent(done.message, now);
             }

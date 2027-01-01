@@ -410,24 +410,22 @@ impl Session {
         warnings
     }
 
-    /// Whether `m`, from an address of the owner's, is known to be a message they sent: a folder of
-    /// sent mail has the message of its Message-ID, from that address, and with the very body. The
-    /// Message-ID alone says nothing, as whoever got the message knows it. Nor does a copy that came in
-    /// by mail (its header says which servers it passed), whoever filed it there.
+    /// Whether `m`, from an address of the owner's, is known to be a message they sent: this program had a
+    /// message of its Message-ID, from that address and with the very body, taken by a server to be sent
+    /// ([`Message::went_from_here`]). The Message-ID alone says nothing, as whoever got the message knows
+    /// it; nor does a message's lying in Sent Items, where an import or an agent may have put it.
     fn sent_by_the_owner(&self, m: &Message) -> bool {
         let bare = |id: &str| id.trim().trim_matches(['<', '>']).to_string();
         let id = bare(&m.message_id);
         if id.is_empty() {
             return false;
         }
-        let sent: HashSet<Id> = self.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect();
-        let came_in = |o: &Message| o.keeps_a_hop() || o.headers_cut || o.has_header("Authentication-Results");
         let words = |html: &str| html.split_whitespace().collect::<String>();
         let html = words(m.body.html.as_deref().unwrap_or_default());
         self.mailbox
             .messages
             .values()
-            .filter(|o| sent.contains(&o.folder) && !o.draft && o.id != m.id && !came_in(o) && bare(&o.message_id) == id)
+            .filter(|o| o.went_from_here && !o.draft && bare(&o.message_id) == id)
             .filter(|o| o.from.email.trim().eq_ignore_ascii_case(m.from.email.trim()))
             .take(4)
             .filter_map(|o| self.loaded_message(o.id).ok())

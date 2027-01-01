@@ -407,12 +407,12 @@ fn a_forged_verdict_takes_no_link_warning_away() {
     assert!(kinds(&mut s, "Paid").contains(&"linkMismatch".to_string()));
 }
 
-/// Mail the owner sent from here, come back through a server that says nothing of it, is theirs: a folder
-/// of sent mail has it, under its Message-ID and with the very words. Anybody it went to knows that
-/// Message-ID, so another body under it is checked as any other; and so is the message once no copy
-/// of it is left.
+/// Mail the owner sent from here, come back through a server that says nothing of it, is theirs: this program
+/// had it taken by a server to be sent, under its Message-ID and with the very words. Anybody it went to knows
+/// that Message-ID, so another body under it is checked as any other. What lies in Sent Items says nothing:
+/// not what was moved, copied or imported there, by an agent or by hand, nor what an earlier version sent.
 #[test]
-fn mail_the_owner_sent_from_here_is_known_by_its_copy_in_sent_items() {
+fn mail_the_owner_sent_from_here_is_known_by_having_been_sent() {
     let html = "<p>See <a href=\"https://click.example/r?u=1\">www.shop.example</a>,\n and <b>more</b>.</p>";
     let own = |subject: &str, html: &str| Message {
         message_id: "one@lumen.example".into(),
@@ -423,27 +423,36 @@ fn mail_the_owner_sent_from_here_is_known_by_its_copy_in_sent_items() {
     let back = mailcraft_mime_model::parse_fetched(&mailcraft_mime_model::write(&own("Back", html), &Default::default()));
     let back = Message { body: back.body, ..own("Back", html) };
     let other = own("Forged", "<p>See <a href=\"https://evil.example/\">www.shop.example</a>, and <b>more</b>.</p>");
-    let (mut s, account) = imap(vec![back, other, own("Sent", html)]);
+    let (mut s, account) = imap(vec![back, other, own("Filed", html)]);
     let warned = |s: &mut Session, subject: &str| kinds(s, subject).contains(&"linkMismatch".to_string());
-    assert!(warned(&mut s, "Back"), "no copy of it in Sent Items yet");
+    assert!(warned(&mut s, "Back"));
+
+    // Filed in Sent Items, by an agent: no proof, neither of the other nor of itself.
     let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
-    let copy = id_of(&s, "Sent");
-    s.run("mail.move", &json!({"ids": [copy], "folder": sent})).unwrap();
+    let filed = id_of(&s, "Filed");
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    s.run("mail.copy", &json!({"ids": [filed], "folder": sent})).unwrap();
+    s.run("mail.move", &json!({"ids": [filed], "folder": sent})).unwrap();
+    s.agent = None;
+    assert!(warned(&mut s, "Back"), "a copy in Sent Items says nothing");
+
+    // Sent from here, and the server took it.
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    s.mailbox.message_mut(filed).unwrap().folder = outbox;
+    let taken = SyncResult { account, sent: vec![filed], ..Default::default() };
+    s.run("sync.apply", &json!({"result": taken})).unwrap();
+    assert!(s.mailbox.message(filed).unwrap().went_from_here);
     assert!(!warned(&mut s, "Back"));
     assert!(warned(&mut s, "Forged"), "a Message-ID alone says nothing");
-    assert!(!warned(&mut s, "Sent"));
-    // One that came in by mail is no proof of itself, filed there though it is.
-    let forged = id_of(&s, "Forged");
-    let m = s.mailbox.message_mut(forged).unwrap();
-    m.message_id = "three@lumen.example".into();
-    m.headers.push(("Received".into(), "from mail.sender.example ([198.51.100.7]) by mx.lumen.example with ESMTPS id 1".into()));
-    s.run("mail.copy", &json!({"ids": [forged], "folder": sent})).unwrap();
-    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
-    assert_eq!(s.mailbox.message(forged).unwrap().folder, inbox);
-    let got = s.run("mail.get", &json!({"id": forged})).unwrap();
-    assert!(got["warnings"].as_array().unwrap().iter().any(|w| w["kind"] == "linkMismatch"), "{got}");
-    s.mailbox.message_mut(copy).unwrap().message_id = "two@lumen.example".into();
-    s.run("mail.markRead", &json!({"ids": [copy], "read": false})).unwrap();
+
+    // A mailbox file an agent opens can't say it either.
+    let mut file = serde_json::to_value(&s.mailbox).unwrap();
+    assert!(file.to_string().contains("wentFromHere"));
+    let data = mailcraft_charset::base64::STANDARD.encode(file.take().to_string());
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    s.run("file.open", &json!({"name": "box.mailcraft", "data": data})).unwrap();
+    s.agent = None;
+    assert!(s.mailbox.messages.values().all(|m| !m.went_from_here));
     assert!(warned(&mut s, "Back"));
 }
 

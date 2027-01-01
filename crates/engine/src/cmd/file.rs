@@ -204,7 +204,11 @@ pub fn after_opening(s: &mut Session) -> AfterOpening {
 fn open(s: &mut Session, v: &Value) -> CmdResult {
     // First, so that opening the file the mailbox is kept in reads what was just written.
     settle(s)?;
-    let (mailbox, left) = read(Some(s), v)?;
+    let (mut mailbox, left) = read(Some(s), v)?;
+    if s.agent.is_some() {
+        // (What a file an agent names says was sent from here isn't known to have been.)
+        mailbox.messages.values_mut().filter(|m| m.went_from_here).for_each(|m| std::sync::Arc::make_mut(m).went_from_here = false);
+    }
     // Only a real file is a place to save back to.
     let path: Option<std::path::PathBuf> = if v.get("data").is_some() { None } else { p::str(v, "path").map(Into::into) };
     s.replace_mailbox(mailbox, path.clone());

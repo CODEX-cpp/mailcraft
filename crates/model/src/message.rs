@@ -782,6 +782,13 @@ pub struct Message {
     /// review). False again once it is handed to a run to be sent, and for a copy of it.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_kept: bool,
+    /// A server took it from this program to be sent: set when its answer comes in, and by nothing else.
+    /// That alone says that the words of a message from an address of the owner's are theirs; lying in
+    /// Sent Items doesn't, where anything can be filed. Never a MIME header, never set from mail that
+    /// comes in or is imported, and not kept of a mailbox an agent opens. False for what an earlier
+    /// version sent, which didn't note it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub went_from_here: bool,
     /// The account that sent it, of a message kept as sent ([`Message::sent_kept`]): another
     /// account's answer is its own, so that moved there and sent again, it has gone (#2965). `None`
     /// when an earlier build kept it: the account it lies in, until it leaves ([`Message::lies_in`]).

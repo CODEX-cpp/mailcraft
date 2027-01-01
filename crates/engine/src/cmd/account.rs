@@ -3084,6 +3084,9 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         // The server took it: what it answers or forwards is marked so now (#154).
         if mb.message(*id).is_some_and(|m| m.account == account) {
             mb.mark_answered(*id);
+            if let Ok(m) = mb.message_mut(*id) {
+                m.went_from_here = true;
+            }
         }
         if mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox) && mb.move_message(*id, sent_items).is_ok() {
             moved += 1;
