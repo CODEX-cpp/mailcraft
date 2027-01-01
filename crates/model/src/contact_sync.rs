@@ -237,6 +237,45 @@ impl ContactField {
         ContactField::Categories,
     ];
 
+    /// The fields that are lists of entries.
+    pub const LISTS: [ContactField; 5] =
+        [ContactField::Emails, ContactField::Phones, ContactField::Addresses, ContactField::Websites, ContactField::Categories];
+
+    /// The entries `c` has in this list, each as a line of text; none for a field that is no list.
+    pub fn entries(self, c: &Contact) -> Vec<String> {
+        let values = |list: &[Labeled]| list.iter().map(|e| e.value.trim().to_string()).collect();
+        match self {
+            ContactField::Emails => values(&c.emails),
+            ContactField::Phones => values(&c.phones),
+            ContactField::Addresses => c.addresses.iter().map(PostalAddress::one_line).collect(),
+            ContactField::Websites => c.websites.clone(),
+            ContactField::Categories => c.categories.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The entries of this list that `a` has and `b` hasn't.
+    pub fn without(self, a: &Contact, b: &Contact) -> Vec<String> {
+        let b = self.entries(b);
+        self.entries(a).into_iter().filter(|e| !e.trim().is_empty() && !b.iter().any(|have| same_text(have, e))).collect()
+    }
+
+    /// Give `mine` this list with what the owner did to it since the server had `known`, done to what
+    /// the server has now, `theirs` ([`merged_lists`]). Nothing for a field that is no list.
+    pub fn merge_list(self, mine: &mut Contact, known: &Contact, theirs: &Contact) {
+        let text = |a: &PostalAddress, b: &PostalAddress| a.text() == b.text();
+        let site = |a: &String, b: &String| same_text(a, b);
+        let category = |a: &String, b: &String| crate::sync::same_category(a, b);
+        match self {
+            ContactField::Emails => mine.emails = merged_lists(&mine.emails, &known.emails, &theirs.emails, same_value, same_value),
+            ContactField::Phones => mine.phones = merged_lists(&mine.phones, &known.phones, &theirs.phones, same_value, same_value),
+            ContactField::Addresses => mine.addresses = merged_lists(&mine.addresses, &known.addresses, &theirs.addresses, same_entry, text),
+            ContactField::Websites => mine.websites = merged_lists(&mine.websites, &known.websites, &theirs.websites, site, site),
+            ContactField::Categories => mine.categories = merged_lists(&mine.categories, &known.categories, &theirs.categories, category, category),
+            _ => {}
+        }
+    }
+
     /// Whether `a` and `b` differ in this field.
     pub fn differs(self, a: &Contact, b: &Contact) -> bool {
         match self {
@@ -380,21 +419,25 @@ pub struct ContactChange {
     /// stands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsure: Option<Box<Unsure>>,
-    /// What reads made of the lists the owner changed, since the owner did ([`ContactChange::read_into`]).
+    /// The server refused it as its copy is a newer one than the change was made to, and that copy
+    /// hasn't been read yet: once it is, the change is merged onto it ([`ContactField::merge_list`])
+    /// and sent again. Refused so again before, it is given up.
+    #[serde(skip_serializing_if = "is_false")]
+    pub conflict: bool,
+    /// For a list a read left as the owner has it, over another one of the server's ([`Seen`]).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reread: Option<Box<Reread>>,
+    pub seen: Option<Box<Seen>>,
 }
 
-/// The lists a read can change here while the owner's change to them waits: it gives them the
-/// server's order ([`in_their_order`]) and what another device added ([`addresses_merged`]).
-const READ_INTO: [ContactField; 3] = [ContactField::Emails, ContactField::Phones, ContactField::Addresses];
-
-/// Those lists (nothing else of a contact) as the owner wrote them, and as the last read left them.
+/// The server's entries a waiting list of the owner's was made from: one of these that isn't in the
+/// list was taken away by the owner, and one that isn't on the server any more was deleted there.
+/// (The server's last copy, [`ContactChange::base`], says neither once a read went over the list.)
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct Reread {
-    wrote: Contact,
-    now: Contact,
+pub struct Seen {
+    lists: BTreeSet<ContactField>,
+    /// Those lists, and nothing else of the contact.
+    entries: Contact,
 }
 
 /// What was sent of a contact and may or may not have arrived ([`ContactChange::unsure`]).
@@ -431,29 +474,58 @@ pub struct Unsure {
 }
 
 impl ContactChange {
-    /// The lists of the contact, as it is `here`, as the owner last wrote them: one that is still as
-    /// a read left it is the one from before the reads. This tells a change of the owner's from what
-    /// a read did to a list, which the list itself doesn't.
-    pub fn as_written(&self, here: &Contact) -> Contact {
-        let mut lists = Contact::default();
-        for field in READ_INTO {
-            let read = self.reread.as_deref().filter(|r| !field.differs(&r.now, here));
-            field.copy(read.map_or(here, |r| &r.wrote), &mut lists);
-        }
-        lists
+    /// The server's copy the list `field` was made from, when it isn't the last one read.
+    pub fn seen(&self, field: ContactField) -> Option<&Contact> {
+        self.seen.as_deref().filter(|s| s.lists.contains(&field)).map(|s| &s.entries)
     }
 
-    /// A read makes `now` of the contact as it is `here`, where the lists among `fields` stay the
-    /// owner's.
-    pub fn read_into(&mut self, here: &Contact, now: &Contact, fields: &BTreeSet<ContactField>) {
-        let mut read = Reread { wrote: self.as_written(here), now: Contact::default() };
-        for field in READ_INTO {
-            field.copy(now, &mut read.now);
-            if !fields.contains(&field) {
-                field.copy(now, &mut read.wrote);
+    /// A read brought `theirs` after `base`, and the lists among `fields` stayed the owner's.
+    pub fn read_over(&mut self, fields: &BTreeSet<ContactField>, base: &Contact, theirs: &Contact) {
+        // (Any other list is the server's now.)
+        ContactField::LISTS.iter().filter(|f| !fields.contains(f)).for_each(|f| self.taken(*f, None));
+        for field in ContactField::LISTS.into_iter().filter(|f| fields.contains(f) && f.differs(base, theirs)) {
+            let seen = self.seen.get_or_insert_default();
+            if seen.lists.insert(field) {
+                field.copy(base, &mut seen.entries);
+            }
+            // (The addresses that came were added to the list: [`with_addresses_that_came`].)
+            if field == ContactField::Addresses {
+                let came: Vec<_> = theirs.addresses.iter().filter(|a| !a.key.is_empty() && !seen.entries.addresses.contains(a)).cloned().collect();
+                seen.entries.addresses.extend(came);
             }
         }
-        self.reread = (!ContactField::changed(&read.wrote, &read.now).is_empty()).then(|| Box::new(read));
+    }
+
+    /// The owner changed the contact, which was `was`, to `now`: an entry put into a list then is the
+    /// owner's, also one the server had before, and one taken out was seen.
+    pub fn typed(&mut self, was: &Contact, now: &Contact) {
+        let Some(seen) = self.seen.as_deref_mut() else { return };
+        for field in &seen.lists {
+            let (mut new, mut gone) = (now.clone(), was.clone());
+            field.merge_list(&mut new, was, &Contact::default());
+            field.merge_list(&mut gone, now, &Contact::default());
+            field.merge_list(&mut seen.entries, &new, &Contact::default());
+            field.merge_list(&mut seen.entries, &Contact::default(), &gone);
+        }
+    }
+
+    /// The server took the list `field` of `sent`, and so had that and nothing else. Or,
+    /// with none sent, the list was made from its last copy just now.
+    pub fn taken(&mut self, field: ContactField, sent: Option<&Contact>) {
+        if let Some(seen) = self.seen.as_deref_mut().filter(|s| s.lists.contains(&field)) {
+            match sent {
+                Some(sent) => field.copy(sent, &mut seen.entries),
+                None => _ = seen.lists.remove(&field),
+            }
+        }
+    }
+
+    /// Of [`ContactChange::seen`], what is about the lists this is still a change of.
+    pub fn keep_seen(&mut self, seen: Option<Box<Seen>>) {
+        self.seen = seen.filter(|s| !s.lists.is_disjoint(&self.fields)).map(|mut s| {
+            s.lists.retain(|f| self.fields.contains(f));
+            s
+        });
     }
 
     /// Whether the contact is in the folder this is a note of. Where a new one isn't (deleted, or
@@ -544,25 +616,60 @@ pub struct ContactOp {
     pub known_emails: Vec<Labeled>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub known_phones: Vec<Labeled>,
-    /// For a change: its lists as the owner wrote them ([`ContactChange::as_written`]), to tell from
-    /// the answer whether the owner changed them since. Never sent.
+    /// For a change: the lists among `fields` as its server was last known to have them, and nothing
+    /// else of the contact: what the owner did to them is told from it. Never sent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub wrote: Option<Box<Contact>>,
+    pub known: Option<Box<Contact>>,
+    /// For a change: [`Contact::list_edits`] as this was handed out. Never sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list_edits: Option<[u32; 3]>,
+}
+
+/// The lists a read can change here while the owner's change to them waits: it gives them the
+/// server's order ([`in_their_order`]) and what another device added ([`addresses_merged`]).
+const READ_INTO: [ContactField; 3] = [ContactField::Emails, ContactField::Phones, ContactField::Addresses];
+
+/// The owner changed `c`, which was `was`: counted for each of those lists that isn't the same now
+/// ([`Contact::list_edits`]). One that no server has isn't read, and has no such count.
+pub fn count_edits(was: &Contact, c: &mut Contact) {
+    c.list_edits = was.list_edits;
+    for (at, field) in READ_INTO.into_iter().enumerate() {
+        if !was.origin.id.is_empty()
+            && field.differs(was, c)
+            && let Some(edits) = c.list_edits.get_mut(at)
+        {
+            *edits = edits.wrapping_add(1);
+        }
+    }
 }
 
 impl ContactOp {
-    /// `sent`, the contact this carried, with each list the owner hasn't changed since (going by
-    /// `note`) as reads left it `here`: that is still what was sent, and no change to send.
-    pub fn as_read_since(&self, sent: &Contact, note: Option<&ContactChange>, here: Option<&Contact>) -> Contact {
+    /// `sent`, the contact this carried, with each list the owner hasn't changed since as reads left
+    /// it `here`: that is still what was sent, and no change to send.
+    pub fn as_read_since(&self, sent: &Contact, here: &Contact) -> Contact {
         let mut out = sent.clone();
-        if let (Some(wrote), Some(note), Some(here)) = (self.wrote.as_deref(), note, here) {
-            let now = note.as_written(here);
-            for field in READ_INTO.into_iter().filter(|f| self.fields.contains(f) && !f.differs(wrote, &now)) {
+        let Some(edits) = self.list_edits else { return out };
+        for ((field, then), now) in READ_INTO.iter().zip(edits).zip(here.list_edits) {
+            if then == now && self.fields.contains(field) {
                 field.copy(here, &mut out);
             }
-            out.waiting = Waiting::default();
         }
+        out.waiting = Waiting::default();
         out
+    }
+
+    /// The lists the server's copy, `theirs`, has from after this was taken, as it was `sent`: they
+    /// aren't as they were known, and all the owner added is there (or has no place there: `unasked`)
+    /// and nothing the owner took away.
+    pub fn read_since_taken(&self, sent: &Contact, theirs: &Contact, unasked: &Contact) -> Vec<ContactField> {
+        let Some(known) = self.known.as_deref() else { return Vec::new() };
+        let arrived = |f: &ContactField| {
+            let there = f.entries(unasked);
+            f.without(sent, known).iter().all(|e| there.iter().any(|t| same_text(t, e)))
+                && !f.without(known, sent).iter().any(|e| there.iter().any(|t| same_text(t, e)))
+        };
+        let read = |f: &ContactField| ContactField::LISTS.contains(f) && f.differs(known, theirs) && arrived(f);
+        self.fields.iter().copied().filter(read).collect()
     }
 }
 
@@ -747,6 +854,36 @@ pub fn addresses_merged(mine: &[PostalAddress], known: &[PostalAddress], theirs:
     out
 }
 
+/// The owner's list `mine`, made from `known`, on a newer one of the server's, `theirs`:
+///
+/// - What the owner added or corrected (nothing of `known` `says` it) stays, and what the owner took
+///   away stays away.
+/// - What the server let go since goes, and what came there comes before what only the owner has at
+///   the end, so that it keeps its place there.
+///
+/// The order is that of `mine`: the reads that brought `theirs` gave it the server's
+/// ([`in_their_order`]), unless the owner gave it another since.
+pub fn merged_lists<T: Clone + PartialEq>(
+    mine: &[T],
+    known: &[T],
+    theirs: &[T],
+    same: impl Fn(&T, &T) -> bool,
+    says: impl Fn(&T, &T) -> bool,
+) -> Vec<T> {
+    let has = |list: &[T], e: &T| list.iter().any(|x| same(x, e));
+    let stays = |e: &&T| has(theirs, e) || !known.iter().any(|k| says(k, e));
+    // (One the owner left as it was is as the server has it now, its label too.)
+    let now = |e: &T| {
+        let there = || theirs.iter().find(|t| *t == e).or_else(|| theirs.iter().find(|t| same(t, e)));
+        if known.contains(e) { there().unwrap_or(e).clone() } else { e.clone() }
+    };
+    let mut out: Vec<T> = mine.iter().filter(stays).map(now).collect();
+    let at = out.iter().rposition(|e| has(theirs, e)).map_or(0, |at| at + 1);
+    let came: Vec<T> = theirs.iter().filter(|t| !has(known, t) && !has(mine, t)).cloned().collect();
+    out.splice(at..at, came);
+    out
+}
+
 /// The changes to an account's contacts that its server is to be told now, oldest first.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -823,6 +960,9 @@ pub struct ContactOutcome {
     /// account no longer has, #2328): a new contact that failed so was not sent.
     #[serde(skip_serializing_if = "is_false")]
     pub taken_nothing: bool,
+    /// Refused only because the server has a newer copy than the one the change was made to.
+    #[serde(skip_serializing_if = "is_false")]
+    pub conflict: bool,
 }
 
 impl ContactOutcome {
