@@ -2140,8 +2140,14 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     remote_ops(s, account, 0, false).1 + place_ops(s, account, 0).1
 }
 
-/// The messages of an IMAP `account` that wait to be put on its server: [`unpushed`] counts each.
+/// The messages of `account` that wait to be put on its server: [`unpushed`] counts each.
 pub fn messages_to_place(s: &Session, account: Id) -> HashSet<Id> {
+    match s.mailbox.account(account).map(|a| a.kind) {
+        Some(AccountKind::Microsoft | AccountKind::Exchange) => return super::graph_place::to_be_made(&s.mailbox, account),
+        // (Nothing is put there.)
+        Some(AccountKind::Jmap | AccountKind::Zimbra) => return HashSet::new(),
+        _ => {}
+    }
     s.mailbox.queued.iter().filter_map(|q| to_place(&s.mailbox, account, q)).map(|(m, ..)| m.id).collect()
 }
 

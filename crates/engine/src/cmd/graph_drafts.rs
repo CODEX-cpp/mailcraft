@@ -61,6 +61,30 @@ fn to_be_encrypted(m: &Message) -> bool {
     m.encrypt == Some(true) || m.encrypt_with.is_some()
 }
 
+/// Whether the draft `m`, which a server has, was changed here in a way that server isn't told of: it
+/// wouldn't take the change, the draft is to go Encrypted, or drafts of its account don't go up.
+pub fn kept_from_server(s: &Session, m: &Message) -> bool {
+    use super::mail::check_again::{came, wants_words};
+    // (One whose newer version is still to come down is the server's.)
+    if !m.draft || m.stale {
+        return false;
+    }
+    if m.only_a_part_here() {
+        return wants_words(m) && !waits_to_go(m, m.account, None);
+    }
+    if !s.mailbox.keeps_drafts_on_server(m.account) {
+        return !came(m);
+    }
+    if waits_to_go(m, m.account, None) || m.server_draft.as_ref().is_none_or(ServerDraft::only_fetched) {
+        return false;
+    }
+    // (What can't be read here is no loss of its own: the rest of it is compared.)
+    match s.loaded_to_send(m.id) {
+        Ok(whole) => draft_up(&whole).is_some_and(|up| up.has_fields() || up.attachments.is_some()),
+        Err(_) => draft_up(m).is_some_and(|up| DraftUp { body: None, ..up }.has_fields()),
+    }
+}
+
 /// What of `m` goes up: what differs from what the server last had.
 pub fn draft_up(m: &Message) -> Option<DraftUp> {
     let sd = m.server_draft.as_ref()?;
