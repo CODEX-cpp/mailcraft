@@ -11893,6 +11893,12 @@ msgid "Mailbox Encryption"
 msgstr "邮箱加密"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "无法保存到原位置的邮箱也在 MailCraft 的文件夹中，其中可能有您最新的邮件。它们也会被删除。如要保留某个邮箱，请先将其文件以及以该文件命名的文件夹移到别处："
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -31818,6 +31824,12 @@ msgstr "整个系列“{name}”"
 #, fuzzy
 msgid "the event is gone"
 msgstr "日程已不存在"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "无法读取邮箱旁边名称以 .encryption 结尾的文件；未做任何更改：请确认您有权读取该文件，然后重试"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

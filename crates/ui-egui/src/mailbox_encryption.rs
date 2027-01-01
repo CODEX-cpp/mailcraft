@@ -56,7 +56,7 @@ pub(crate) const MAX_TYPED: usize = 200;
 /// What the engine and the host say here, in English, for `cargo xtask i18n` to find: they are
 /// shown through `tl!`.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const SAID_ELSEWHERE: [&str; 15] = [
+pub(crate) const SAID_ELSEWHERE: [&str; 16] = [
     tl_later!("this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"),
     tl_later!("that isn't the key of this mailbox (or the beginning of its file is damaged)"),
     tl_later!("that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"),
@@ -69,6 +69,9 @@ pub(crate) const SAID_ELSEWHERE: [&str; 15] = [
     ),
     tl_later!(
         "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+    ),
+    tl_later!(
+        "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
     ),
     tl_later!("the mailbox is open in another MailCraft: close it there, and try again"),
     tl_later!(

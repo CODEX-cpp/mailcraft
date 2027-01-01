@@ -634,9 +634,9 @@ fn the_addresses_of_subscribed_calendars_in_memory_go_too() {
 /// starts again, for a page can't quit.
 #[test]
 fn in_a_browser_it_says_so() {
-    let asked = super::question(true).text;
+    let asked = super::question(true, &[]).text;
     assert!(asked.contains("in this browser") && !asked.contains("credential store"), "{asked}");
-    assert!(super::question(false).text.contains("on this computer"));
+    assert!(super::question(false, &[]).text.contains("on this computer"));
     let report = WipeReport { failed: vec![("mailcraft.ui.v1".into(), Why::Io("refused".into()))], ..WipeReport::default() };
     assert!(super::lines(&report, true).last().unwrap().contains("starts again"));
     assert!(super::lines(&report, false).last().unwrap().contains("quits"));
@@ -889,4 +889,23 @@ fn a_name_the_settings_noted_is_told_when_the_store_says_nothing() {
     let entries = forget_in_store(Some(&HalfLocked(store)), Vec::new(), Vec::new(), std::slice::from_ref(&sealed), MailboxKeys::default());
     let name = "password:kit@elsewhere.example".to_string();
     assert!(entries.keys_left.names.contains(&name) && entries.keys_left.there.contains(&name));
+}
+
+/// Before all of it goes, the owner is told of mailboxes in MailCraft's folder that couldn't be saved in their place.
+#[test]
+fn the_question_names_the_mailboxes_kept_unsaved() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-unsaved-named-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = app(&Host::default(), &Store::default());
+    a.services.data_folder = Some(DataFolder { path: dir.clone(), open: Box::new(|_| Ok(())) });
+    let text = |a: &MailApp| a.data_removal_question().unwrap().text;
+    assert!(!text(&a).contains("couldn't be saved in their place"));
+    for n in 0..12 {
+        std::fs::write(dir.join(format!("mailbox unsaved {n}.mailcraft")), "x").unwrap();
+    }
+    let said = text(&a);
+    assert!(said.contains("couldn't be saved in their place") && said.contains("mailbox unsaved 11.mailcraft"), "{said}");
+    assert!(!said.contains("mailbox unsaved 0.mailcraft") && said.contains('…'), "the newest, and that there are more: {said}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

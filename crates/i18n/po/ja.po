@@ -11896,6 +11896,12 @@ msgid "Mailbox Encryption"
 msgstr "メールボックスの暗号化"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "元の場所に保存できなかったメールボックスも MailCraft のフォルダーにあり、最新のメールが含まれている可能性があります。これらも削除されます。残しておくには、先にそのファイルと、同じ名前で始まるフォルダーを別の場所に移動してください:"
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -31823,6 +31829,12 @@ msgstr "定期的なアイテム全体「{name}」"
 #, fuzzy
 msgid "the event is gone"
 msgstr "イベントが存在しません"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "メールボックスの隣にある、名前が .encryption で終わるファイルを読み取れません。何も変更されていません。このファイルを読み取る権限があることを確認してから、もう一度お試しください"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

@@ -11919,6 +11919,12 @@ msgid "Mailbox Encryption"
 msgstr "הצפנת תיבת הדואר"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "בתיקייה של MailCraft נמצאות גם תיבות דואר שלא ניתן היה לשמור במקומן, וייתכן שהן מכילות את הדואר החדש ביותר שלכם. גם הן יוסרו. כדי לשמור אחת מהן, העבירו קודם למקום אחר את הקובץ שלה ואת התיקיות הקרויות על שמו:"
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -31900,6 +31906,12 @@ msgstr "הסדרה ״{name}״ כולה"
 #, fuzzy
 msgid "the event is gone"
 msgstr "האירוע אינו קיים עוד"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "לא ניתן לקרוא את הקובץ שלצד תיבת הדואר ששמו מסתיים ב-‎.encryption; דבר לא השתנה: ודאו שיש לכם הרשאה לקרוא אותו ונסו שוב"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

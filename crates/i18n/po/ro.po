@@ -11940,6 +11940,12 @@ msgid "Mailbox Encryption"
 msgstr "Criptarea cutiei poștale"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "În dosarul MailCraft se află și cutii poștale care nu au putut fi salvate la locul lor și care pot conține cele mai noi mesaje. Vor fi eliminate și ele. Pentru a păstra una, mutați mai întâi în altă parte fișierul ei și dosarele care îi poartă numele:"
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -31966,6 +31972,12 @@ msgstr "toată seria „{name}”"
 #, fuzzy
 msgid "the event is gone"
 msgstr "evenimentul nu mai există"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "fișierul de lângă cutia poștală al cărui nume se termină în .encryption nu poate fi citit; nimic nu a fost schimbat: asigurați-vă că aveți dreptul să îl citiți și încercați din nou"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

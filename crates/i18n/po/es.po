@@ -11906,6 +11906,12 @@ msgid "Mailbox Encryption"
 msgstr "Cifrado del buzón"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "En la carpeta de MailCraft también hay buzones que no se pudieron guardar en su lugar y que pueden contener su correo más reciente. También se eliminarán. Para conservar uno, mueva antes a otro lugar su archivo y las carpetas que llevan su nombre:"
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -31865,6 +31871,12 @@ msgstr "toda la serie «{name}»"
 #, fuzzy
 msgid "the event is gone"
 msgstr "el evento ya no existe"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "no se puede leer el archivo que está junto al buzón y termina en .encryption; no se cambió nada: compruebe que tiene permiso para leerlo e inténtelo de nuevo"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

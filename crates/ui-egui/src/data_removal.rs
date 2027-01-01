@@ -775,6 +775,19 @@ impl MailApp {
         Ok(json!({"opened": which}))
     }
 
+    /// What the owner is asked before the data goes ([`question`]).
+    pub(crate) fn data_removal_question(&self) -> Option<Question> {
+        let host = self.services.data_wipe.as_ref()?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let unsaved = {
+            let own = self.services.data_folder.as_ref().map(|own| mailcraft_engine::store::convert::unsaved_mailboxes(&own.path));
+            own.unwrap_or_default().into_iter().rev().collect::<Vec<_>>()
+        };
+        #[cfg(target_arch = "wasm32")]
+        let unsaved = Vec::new();
+        Some(question(host.in_browser(), &unsaved))
+    }
+
     /// Once the data is gone and nothing is left to read, MailCraft goes.
     pub(crate) fn data_removal_tick(&mut self) {
         if self.data_removed && self.dialog.is_none() && self.data_removal.is_none() {
@@ -805,8 +818,12 @@ fn lines(report: &WipeReport, in_browser: bool) -> Vec<String> {
     lines
 }
 
-/// What the owner is asked before the data goes.
-pub(crate) fn question(in_browser: bool) -> Question {
+/// The most mailboxes [`question`] names.
+const NAMED: usize = 10;
+
+/// What the owner is asked before the data goes. `unsaved`: the mailboxes in MailCraft's own folder that couldn't be
+/// saved in their place ([`crate::kept_unsaved`]), the last kept first.
+pub(crate) fn question(in_browser: bool, unsaved: &[std::path::PathBuf]) -> Question {
     if in_browser {
         return Question::new(
             tl!("Remove MailCraft's Data"),
@@ -822,10 +839,19 @@ pub(crate) fn question(in_browser: bool) -> Question {
         )
         .permanent();
     }
+    let unsaved = if unsaved.is_empty() {
+        String::new()
+    } else {
+        let files = unsaved.iter().take(NAMED).map(|file| file.display().to_string()).chain((unsaved.len() > NAMED).then(|| "…".to_string()));
+        let said = tl!(
+            "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+        );
+        format!("{said}\n{}\n\n", files.collect::<Vec<_>>().join("\n"))
+    };
     Question::new(
         tl!("Remove MailCraft's Data"),
         format!(
-            "{}\n\n{}\n\n{}",
+            "{}\n\n{unsaved}{}\n\n{}",
             tl!(
                 "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
             ),

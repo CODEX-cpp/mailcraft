@@ -11898,6 +11898,12 @@ msgid "Mailbox Encryption"
 msgstr "사서함 암호화"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "제자리에 저장할 수 없었던 사서함도 MailCraft 폴더에 있으며, 최신 메일이 들어 있을 수 있습니다. 이 사서함도 함께 제거됩니다. 보관하려면 먼저 해당 파일과 그 이름을 딴 폴더를 다른 곳으로 옮기세요:"
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -31830,6 +31836,12 @@ msgstr "시리즈 전체 \"{name}\""
 #, fuzzy
 msgid "the event is gone"
 msgstr "일정 항목이 사라졌어요"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "사서함 옆에 있는 이름이 .encryption으로 끝나는 파일을 읽을 수 없습니다. 아무것도 변경하지 않았습니다. 이 파일을 읽을 권한이 있는지 확인한 다음 다시 시도하세요"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

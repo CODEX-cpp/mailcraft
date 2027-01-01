@@ -11462,6 +11462,12 @@ msgid "Mailbox Encryption"
 msgstr "Chiffrement de la boîte aux lettres"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "Le dossier de MailCraft contient aussi des boîtes aux lettres qui n'ont pas pu être enregistrées à leur place et qui peuvent contenir vos messages les plus récents. Elles seront également supprimées. Pour en garder une, déplacez d'abord ailleurs son fichier et les dossiers qui portent son nom :"
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -31238,6 +31244,12 @@ msgstr "toute la série « {name} »"
 #, fuzzy
 msgid "the event is gone"
 msgstr "l'événement n'existe plus"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "le fichier situé à côté de la boîte aux lettres et dont le nom se termine par .encryption ne peut pas être lu ; rien n'a été modifié : vérifiez que vous avez le droit de le lire, puis réessayez"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

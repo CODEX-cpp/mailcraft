@@ -345,6 +345,7 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         mailbox_keys::NOT_KEPT,
         convert::AWAY,
         convert::COPY_AWAY,
+        convert::NOTE_AWAY,
         convert::ELSEWHERE,
         convert::REMAINS,
         convert::UNSHOWN,
