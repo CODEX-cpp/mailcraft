@@ -52,6 +52,21 @@ pub fn link_addresses(blocks: &mut [Block]) -> usize {
     finder.added
 }
 
+/// Takes every link off `blocks`, on text and on pictures, in tables too: what they say and how
+/// they look stays, and nothing of them leads anywhere.
+pub fn without_links(blocks: &mut [Block]) {
+    for block in blocks {
+        for span in &mut block.spans {
+            (span.link, span.found) = (None, false);
+        }
+        match &mut block.kind {
+            BlockKind::Table(table) => table.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|cell| without_links(&mut cell.blocks)),
+            BlockKind::Image { link, .. } => *link = None,
+            BlockKind::Paragraph | BlockKind::Heading(_) | BlockKind::ListItem { .. } | BlockKind::Preformatted | BlockKind::Rule => {}
+        }
+    }
+}
+
 /// An address found in a paragraph's text: its bytes there, and where it leads.
 type Found = (Range<usize>, Arc<str>);
 

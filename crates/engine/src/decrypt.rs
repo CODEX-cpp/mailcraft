@@ -550,6 +550,7 @@ impl Session {
         view.parts_cut |= d.parts_cut;
         view.attachments = d.outside_files.iter().chain(d.attachments.iter()).cloned().collect();
         view.body = d.body.clone();
+        view.links_inert = !d.authenticated;
         if stored.parts_sealed {
             // (What it has is known, once it is open.)
             view.parts_sealed = false;
@@ -613,7 +614,8 @@ impl Session {
 
     /// Whether what message `id` opened to may fetch anything from the web: only an encryption
     /// that detects changes allows that (and then only on the owner's word, never by a switch or
-    /// a rule: what is opened is the owner's own mail). `None` when it isn't opened.
+    /// a rule: what is opened is the owner's own mail). Nor does a link of any other lead anywhere
+    /// ([`Message::links_inert`]). `None` when it isn't opened.
     pub fn decrypted_authenticated(&self, id: Id) -> Option<bool> {
         self.opened(id).map(|d| d.authenticated)
     }

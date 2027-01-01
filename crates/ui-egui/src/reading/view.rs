@@ -109,7 +109,7 @@ impl Doc {
         // the text: decided as for everyone who reads the message (`mailcraft_html::shows_html`).
         let shows =
             |blocks: &[Block]| mailcraft_html::shows_html(blocks, &message.body.text, can_download, |src| images::attachment(message, src).is_some());
-        let (blocks, sender_dark, from_text) = match parsed {
+        let (mut blocks, sender_dark, from_text) = match parsed {
             Some(mut read) if shows(&read.blocks) => {
                 if link_addresses {
                     mailcraft_html::link_addresses(&mut read.blocks);
@@ -118,6 +118,9 @@ impl Doc {
             }
             _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
         };
+        if message.links_inert {
+            mailcraft_html::without_links(&mut blocks);
+        }
         Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) }
     }
 
@@ -292,9 +295,11 @@ pub struct Store {
     made: usize,
 }
 
-/// Whether two messages show the same body: the same text, HTML and attached bytes.
+/// Whether two messages show the same body: the same text, HTML and attached bytes, with links that
+/// lead somewhere in both or in neither.
 fn same_body(a: &Message, b: &Message) -> bool {
     a.body == b.body
+        && a.links_inert == b.links_inert
         && a.attachments.len() == b.attachments.len()
         && a.attachments.iter().zip(&b.attachments).all(|(x, y)| x.content_id == y.content_id && Arc::ptr_eq(&x.data, &y.data))
 }

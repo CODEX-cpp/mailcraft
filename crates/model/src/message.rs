@@ -579,6 +579,11 @@ pub struct Message {
     /// wherever it is moved or copied; a draft written here, or saved here again, says what it has.
     #[serde(skip_serializing_if = "is_false")]
     pub parts_sealed: bool,
+    /// The view of an Encrypted message opened with an encryption that can't tell whether it was
+    /// changed on the way: a link in it may carry what it says to whoever changed it, so none of its
+    /// links leads anywhere where it is read. Never of a message that is kept, nor written.
+    #[serde(skip)]
+    pub links_inert: bool,
     /// What that server listed of who it is from and to and of its subject: what it didn't is not known
     /// here either, fetched or not. Says nothing of a message that isn't sealed.
     #[serde(skip_serializing_if = "SealedListing::is_empty", deserialize_with = "crate::sync::lenient_or_default")]

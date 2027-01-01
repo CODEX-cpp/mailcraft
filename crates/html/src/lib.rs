@@ -61,7 +61,7 @@ pub use blocks::{
 pub use copied::{COPIED_CELL_MARK, CopiedCells, copied_cells};
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
-pub use found::{MAX_FOUND_LINKS, link_addresses};
+pub use found::{MAX_FOUND_LINKS, link_addresses, without_links};
 pub use grid::{Grid, Place, grid};
 pub use imgs::{ImgTag, TextImg, img_tags, text_imgs};
 pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as media_verdicts};
