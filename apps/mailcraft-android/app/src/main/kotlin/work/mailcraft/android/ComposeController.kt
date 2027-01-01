@@ -128,7 +128,7 @@ internal data class ComposeUi(
     val done: ComposeDone? = null,
     /** The message could not be started; the owner's words. */
     val failed: String? = null,
-    /** Started by another app, and nothing written in it by the owner yet: when it may be sent or discarded. */
+    /** Started by another app: when it may be sent or discarded. */
     val guard: OutsideYes? = null,
 ) {
     val open: Boolean get() = view != null || failed != null
@@ -236,8 +236,10 @@ internal class ComposeController(
         }
     }
 
-    /** The owner typed in the message: it is theirs now. (A tap alone says nothing of who it was meant for.) */
-    private fun written() = state.update { it.copy(guard = null) }
+    /** The owner typed in the message. (A tap alone says nothing of who it was meant for.) */
+    private fun written() {
+        state.value.guard?.written()
+    }
 
     /** A message another app started isn't sent or thrown away by a tap meant for what was on screen before it. */
     private val held get() = state.value.guard?.takes == false

@@ -72,22 +72,34 @@ class ComposeControllerTest {
     }
 
     @Test
-    fun whatTheOwnerTypedMakesItTheirs() {
-        val typing = listOf<ComposeController.() -> Unit>(
-            { type("Hello there") }, { onSubject("Tea") }, { typed(RecipientLine.CC, "b") },
+    fun whatTheOwnerTypedMakesItTheirsButForACoveredTouch() = runBlocking {
+        val typing = listOf<ComposeController.(String) -> Unit>(
+            { type("Hello$it") }, { onSubject("Tea$it") }, { typed(RecipientLine.CC, "b$it") },
         )
         for (type in typing) {
             val (source, c) = fromOutside()
-            c.type()
-            assertNull(c.ui.value.guard)
+            val guard = c.ui.value.guard!!
+            c.type("1")
+            c.send()
+            assertFalse("typed before it was seen", source.left())
+            guard.focused(true) {}
+            c.type("2")
+            guard.focused(false) {}
+            guard.touched(down = true, android.view.MotionEvent.FLAG_WINDOW_IS_OBSCURED)
+            c.send()
+            c.discard()
+            assertFalse("under another app's window", source.left())
+            guard.touched(down = true, 0)
             c.send()
             assertTrue(source.left())
         }
         // The caret, a look and a person taken off are taps: nothing says who they were meant for.
         val (source, c) = fromOutside()
+        c.ui.value.guard!!.focused(true) {}
         c.onBody(TextFieldValue("Hello", TextRange(0, 5)))
         c.format(ComposeFormat.Bold)
         c.from(2uL)
+        c.ui.value.guard!!.focused(false) {}
         c.send()
         assertFalse(source.left())
         // It can always be left: it is kept as a draft.

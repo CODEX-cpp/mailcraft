@@ -891,9 +891,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   its kind told by its bytes and its name made one plain line. A calendar file is read whole or
   refused, and added only after a yes to a question that names it, counts what it holds and says
   how many events it replaces; a second one meanwhile is turned away. So that no tap meant for
-  another app answers for the owner, that yes, and Send or Discard in such a message until the
-  owner types in it, count only after a second on screen and in focus, and never by a touch
-  through or under another app's window (`OutsideQuestion.kt`). An app that keeps a window over
+  another app answers for the owner, that yes, and Send or Discard in such a message, count
+  only after a second on screen and in focus (no second again once the owner typed in a message
+  that had been), and never by a touch through or under another app's window (`OutsideQuestion.kt`). An app that keeps a window over
   MailCraft can so hold these up, which the phone says; it can't answer them.
 - **Agents on the same computer.** The agent gate ([MCP](mcp.md#agents-get-only-what-the-owner-allows))
   binds agents that reach MailCraft only through MCP. The control channel takes a request without

@@ -36,7 +36,11 @@ internal data class OutsideLook(
     val seen: Boolean = false,
     /** The last touch came with another app's window over this one. */
     val covered: Boolean = false,
-)
+    /** The owner wrote in it while it took a yes: it waits for no moment any more. */
+    val written: Boolean = false,
+) {
+    val takes get() = (seen || written) && !covered
+}
 
 /**
  * When a question that another app raised takes a yes, and a message that one started is sent or
@@ -48,6 +52,11 @@ internal class OutsideYes {
     /** What is drawn of it. */
     val look: StateFlow<OutsideLook> get() = now
     private val now = MutableStateFlow(OutsideLook())
+
+    /** The owner typed in it. That says it is theirs only when a yes would have been theirs too. */
+    fun written() {
+        now.update { if (it.takes) it.copy(written = true) else it }
+    }
 
     val seen get() = now.value.seen
     val covered get() = now.value.covered
@@ -65,7 +74,7 @@ internal class OutsideYes {
         now.update { it.copy(covered = flags and COVERED != 0 || (it.covered && !down)) }
     }
 
-    val takes get() = seen && !covered
+    val takes get() = now.value.takes
 
     fun answer(yes: () -> Unit) {
         if (takes) yes()

@@ -83,6 +83,29 @@ class OutsideQuestionTest {
         assertEquals("once nothing covers it", 1, yes)
     }
 
+    @Test
+    fun whatIsWrittenLiftsTheMomentAloneAndOnlyWhenAYesWouldCount() {
+        guard.written()
+        val moment = focus(true)
+        guard.written()
+        tap()
+        assertEquals("written before the moment was over", 0, yes)
+        moment.complete(Unit)
+        guard.touched(down = true, MotionEvent.FLAG_WINDOW_IS_OBSCURED)
+        guard.written()
+        guard.touched(down = true, 0)
+        focus(false)
+        tap()
+        assertEquals("written under another app's window", 0, yes)
+        focus(true).complete(Unit)
+        guard.written()
+        focus(false)
+        tap()
+        assertEquals("theirs: no moment to wait for again", 1, yes)
+        tap(MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)
+        assertEquals("but never a covered touch", 1, yes)
+    }
+
     /** The question of a file from another app is made in one place, which has the guard. */
     @Test
     fun theImportIsAskedThroughTheOneGuardedQuestion() {
@@ -90,6 +113,9 @@ class OutsideQuestionTest {
         val editor = sources.getValue("CalendarEditor.kt")
         assertTrue("is Ask.Import -> return ImportQuestion(" in editor)
         assertTrue("OutsideQuestion(" in editor.substringAfter("private fun ImportQuestion(").substringBefore("\n}\n"))
+        // The composer and its menu, a window of its own, each tell the guard of the focus and of every touch.
+        val composer = sources.getValue("ComposerScreen.kt")
+        for (told in listOf("WatchFocus(guard)", "odifier.watched(guard)")) assertEquals(told, 2, composer.split(told).size - 1)
         // Nothing else says yes for the owner, and nothing else takes the file in.
         assertEquals(setOf("CalendarController.kt"), sources.filterValues { "importCalendarFile(" in it }.keys)
     }
