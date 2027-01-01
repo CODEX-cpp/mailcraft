@@ -54,10 +54,16 @@ fn only_marks_in_card(was: &str, now: &str) -> bool {
     if was.strip_suffix(MARK).is_some_and(|rest| rest.ends_with(char::is_whitespace)) {
         (bare_was, bare_now) = (bare_end(bare_was), bare_end(bare_now));
     }
-    if was.starts_with("\\r\n") {
+    if was.strip_prefix(MARK).is_some_and(|rest| ends_a_line(was, rest)) {
         (bare_was, bare_now) = (bare_start(bare_was), bare_start(bare_now));
     }
     only_marks(was, now) || (bare_was != was && (bare_was == bare_now || only_marks(bare_was, bare_now)))
+}
+
+/// Whether what stands before `rest`, in the text `all`, is at the end of a line there (of a word, in
+/// a text of one line).
+fn ends_a_line(all: &str, rest: &str) -> bool {
+    rest.starts_with(if all.contains('\n') { '\n' } else { ' ' })
 }
 
 /// `text` without the white space at its end and the marks that stand after any.
@@ -71,8 +77,8 @@ fn bare_end(text: &str) -> &str {
 
 /// `text` without the white space and the lines that are a mark alone at its start.
 fn bare_start(text: &str) -> &str {
-    let mut text = text.trim_start();
-    while let Some(rest) = text.strip_prefix(MARK).filter(|rest| rest.is_empty() || rest.starts_with('\n')) {
+    let (all, mut text) = (text, text.trim_start());
+    while let Some(rest) = text.strip_prefix(MARK).filter(|rest| rest.is_empty() || ends_a_line(all, rest)) {
         text = rest.trim_start();
     }
     text

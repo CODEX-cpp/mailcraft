@@ -378,6 +378,8 @@ fn a_mark_is_told_by_where_it_stands() {
         ("a  \n\\r", "a"),
         ("\\r\n\\r", ""),
         ("a  \\r", "a"),
+        ("\\r  Head of stores", "Head of stores"),
+        ("\\r \\r Head\\r \\r of stores", "Head  of stores"),
         ("a\\r\nb  \\r", "a\nb"),
     ];
     for (was, now) in ends {
