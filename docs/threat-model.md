@@ -707,6 +707,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   contacts merged or moved, the senders put on a junk list and the addresses keys are imported
   for are named each one. A test holds every command asked as a send to it.
   `ui.copyDiagnostics` is not available to agents.
+  An agent may show the calendar in another zone, mostly unasked (`view.timeZone`), and the time it
+  gives for an appointment is by that zone's clock, or by one the call names (`startZone`). So a
+  time in a question is the one the command takes, with the clock's name when that isn't this
+  computer's own, and of a time shown twice as the clocks go back, which of the two. The yes holds
+  only while the calendar's zone and the computer's are the ones it was asked by
+  (`crates/engine/src/agent/clock.rs`).
   Undo and redo put back what the step changed (mail, contacts and events that downloads changed
   since stay as they are now: #605, #1674), so they are classed by what the step would bring back or
   remove, strongest first: accounts, a meeting change that writes to people (`send`), contacts,

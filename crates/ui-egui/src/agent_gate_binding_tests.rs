@@ -1025,3 +1025,86 @@ fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
             .any(|change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "projects"))
     );
 }
+
+/// The window on a computer in New York, whose zone the calendar follows.
+fn in_new_york() -> MailApp {
+    let mut a = app();
+    a.session.clock.offset = None;
+    a.session.clock.zone = mailcraft_time::Zone::named("America/New_York");
+    a.follow_zone();
+    a
+}
+
+fn planning() -> Value {
+    json!({"title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00", "attendees": "maya@lumen.example", "send": true})
+}
+
+fn starts(a: &MailApp, title: &str) -> Option<String> {
+    a.session.mailbox.events.values().find(|e| e.title == title).map(|e| e.start.iso())
+}
+
+/// The calendar's zone is changed without a question, and the owner approved
+/// 9:00 for a meeting at 20:00 the day before. The question names the clock.
+#[test]
+fn a_meeting_asked_for_by_another_zones_clock_is_shown_with_it() {
+    let mut a = in_new_york();
+    let (now, _) = agent(&mut a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
+    assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(true)));
+    let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+    assert!(now.is_none());
+    assert_eq!(
+        a.asking.front().map(|q| q.what.as_str()),
+        Some(
+            "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person (maya@lumen.example)"
+        )
+    );
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    let _ = agent(&mut a, "view.timeZone", json!({"zone": null}));
+    assert_eq!(starts(&a, "Planning").as_deref(), Some("2026-10-15T20:00:00"));
+}
+
+/// A yes is by the zones the question was asked by: an agent's `view.timeZone` runs while the
+/// question is up, and the computer can be carried to another zone, seen by a frame or not.
+#[test]
+fn a_yes_makes_no_meeting_once_a_time_zone_changed() {
+    let changes: [fn(&mut MailApp); 3] = [
+        |a| {
+            let (now, _) = agent(a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
+            assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(true)));
+        },
+        |a| a.session.clock.zone = mailcraft_time::Zone::named("America/Los_Angeles"),
+        |a| {
+            a.session.clock.zone = mailcraft_time::Zone::named("America/Los_Angeles");
+            a.follow_zone();
+        },
+    ];
+    for change in changes {
+        let mut a = in_new_york();
+        let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+        assert!(now.is_none());
+        change(&mut a);
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], false, "{r}");
+        assert!(r["error"].as_str().is_some_and(|e| e.contains("time zone") && e.contains("Ask the owner again")), "{r}");
+        assert_eq!(starts(&a, "Planning"), None);
+    }
+}
+
+/// A yes is checked and run by one zone, and the calendar follows the computer's again after it.
+#[test]
+fn the_calendar_still_follows_the_computer_after_a_yes() {
+    let mut a = in_new_york();
+    a.session.clock.zone = None;
+    a.follow_zone();
+    for (yes, title) in [(true, "Planning"), (false, "Review")] {
+        let mut params = planning();
+        params["title"] = json!(title);
+        let (now, rx) = agent(&mut a, "calendar.newMeeting", params);
+        assert!(now.is_none());
+        answer(&mut a, yes);
+        assert_eq!(rx.try_recv().unwrap()["ok"], yes);
+        assert_eq!((starts(&a, title).is_some(), a.session.clock.zone), (yes, None));
+    }
+}

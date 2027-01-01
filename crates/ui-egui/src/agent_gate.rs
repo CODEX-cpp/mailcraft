@@ -421,6 +421,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
     app.follow_zone();
     // (What an agent asked for, run on the owner's yes, is still the agent's doing.)
     app.touch_control();
+    let clock = app.session.clock.zone;
     let out = if a.opening != app.session.openings() {
         err(format!("another mailbox was opened before the owner answered about `{}`: nothing was done", a.id))
     } else if said != Answer::No {
@@ -434,6 +435,9 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
             }
             return;
         };
+        // The yes is checked and run by one zone: the system is asked for this computer's again
+        // every few seconds, and a time in the question is by it.
+        app.session.clock.zone = Some(app.session.system_zone());
         let lost = params.get("unsaved").filter(|u| !u.is_null());
         let other = lost.is_some() && lost != a.params.get("unsaved");
         let verdict = agent::answered(&app.session, &a.id, &params, &a.allow, a.class);
@@ -490,6 +494,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
     } else {
         err(format!("the owner said no to `{}`: nothing was done", a.id))
     };
+    app.session.clock.zone = clock;
     if let Outcome::Done(v) = out {
         let _ = a.reply.send(v);
     }

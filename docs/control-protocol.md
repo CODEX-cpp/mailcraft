@@ -94,7 +94,14 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   away messages, drafts, contacts or the like is asked about once, as `needs` `accounts` or `send` (`delete`, when that
   class is allowed already), the question names those too, and a yes covers taking them;
 - `ui.click`, `ui.move`, `ui.drag`, `ui.key`, `ui.text` need `input`, and are refused while a
-  question is up; `app.quit` is refused; `ui.screenshot` takes no `path` and answers `data`.
+  question is up; `app.quit` is refused; `ui.screenshot` takes no `path` and answers `data`;
+- a time in a question is the one the command takes (an offset written with the time of an
+  appointment, a to-do's reminder or automatic replies isn't read), with the clock named when it
+  isn't this computer's own: the calendar is shown in another zone (`view.timeZone`), or the call
+  names one (`startZone`, `endZone`). When either zone, the calendar's or this computer's, has
+  changed by the owner's yes, nothing runs (`{"ok": false, "error": "the time zone … has changed
+  since the owner was asked …"}`), unless it is to delete or move mail or to empty or delete a
+  folder, where no such time counts, or to save the appointment in a window, which keeps its moment.
 
 A request without `agent` is the owner's own script, as before, unless the window was started
 with `--control-agents-only` (or `MAILCRAFT_CONTROL_AGENTS_ONLY=1`): then every request is an

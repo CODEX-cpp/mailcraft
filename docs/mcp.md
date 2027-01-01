@@ -155,6 +155,21 @@ contact, task and folder commands; the rule commands are still to follow). The c
 one message take `id`, or `ids` naming one. Leaving `id` and `ids` out is the only way to mean
 the selection.
 
+**The times in a question.** The time an agent gives for an appointment, a to-do's reminder or
+automatic replies is by the clock of the zone the calendar is shown in, or by that of the
+`startZone` or `endZone` it names; an offset written with it (`Z`, `+09:00`) isn't read. The agent
+may change the calendar's zone without a question, but for the rules named under `send` above
+(`view.timeZone`), and the owner reads a time by this computer's clock. So a time in a question is
+the one its command takes, with the clock named when it isn't this computer's own: "New Meeting: the
+new event “Planning” at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person
+(maya@lumen.example)". A zone whose name misleads is said by its offset (`Etc/GMT-5` is
+`UTC+05:00`). A whole day is by no clock, and the days a rule reads are by the calendar's, whichever
+zone it is shown in when the rule runs. Of a time the clocks show twice, as they go back, the
+question says which of the two it is. A yes holds only while the calendar's zone and this computer's
+are the ones it was asked by: with either changed meanwhile nothing runs, and the agent is told to
+ask again. (Not so when the yes is to delete or move mail or to empty or delete a folder, where no
+such time counts, or to save the appointment in a window, which keeps its moment.)
+
 **The question in the window.** Bridged (`--connect`), the bridge marks every request it sends as
 an agent's ([control protocol](control-protocol.md#agents)), and the app asks the owner about what
 needs them, over the window: "An agent wants to send "Re: Invoice" to someone@example.org with 1

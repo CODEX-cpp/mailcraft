@@ -121,6 +121,9 @@ fn a_legacy_occurrence_yes_is_refused_after_the_display_zone_remaps_the_shown_da
             // (A Delete's question names the day it resolves to now, CodeRabbit C2 on #1665: under
             // zone B that is the other day, so its words change too.)
             assert_ne!(agent::describe(&session, command, &params), what, "the Delete's question would now name the other day");
+        } else if command == "calendar.edit" {
+            // (An Edit's names the clock its day is by: its words change too.)
+            assert_ne!(agent::describe(&session, command, &params), what, "the Edit's question would now name the other clock");
         } else {
             assert_eq!(agent::describe(&session, command, &params), what, "fixture: the question's words are unchanged");
         }

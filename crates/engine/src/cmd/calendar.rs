@@ -666,8 +666,9 @@ fn default_start(s: &Session) -> DateTime {
 }
 
 /// A new event as `calendar.new` or `calendar.newMeeting` with `v` has it, before the calendar
-/// it goes into is settled.
-fn drafted(s: &Session, v: &Value) -> Result<Event, CmdError> {
+/// it goes into is settled. (A question to the owner reads it too, for the start the call leaves
+/// out.)
+pub(crate) fn drafted(s: &Session, v: &Value) -> Result<Event, CmdError> {
     let start = default_start(s);
     let mut e = Event { start, end: start.add_minutes(30), reminder_minutes: s.prefs.default_reminder, ..Default::default() };
     if p::bool(v, "allDay") == Some(true) {

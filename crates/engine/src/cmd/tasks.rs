@@ -166,6 +166,11 @@ fn skipped(s: &Session, at: DateTime) -> Option<u16> {
     (s.local(s.instant_of(at)) != at).then(|| u16::from(at.hour) * 60 + u16::from(at.minute))
 }
 
+/// The instant that the `reminder` of a call is. (A question to the owner says it too.)
+pub(crate) fn reminder(s: &Session, v: &Value) -> Result<Option<mailcraft_time::Timestamp>, CmdError> {
+    Ok(p::datetime(v, "reminder")?.map(|at| s.instant_of(at)))
+}
+
 /// Whose tasks the list shows: what the owner chose, while it means something. With no account
 /// that keeps tasks there is nothing to choose, and an account that no longer does is All accounts.
 pub fn shown_account(s: &Session) -> AccountChoice {
