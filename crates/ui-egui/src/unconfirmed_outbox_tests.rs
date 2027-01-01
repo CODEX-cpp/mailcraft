@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
+use mailcraft_engine::cmd::from_file::{hold, waiting_to_go};
 use mailcraft_model::sync::{ServerMessage, SyncRequest, SyncResult};
-use mailcraft_model::{Address, FolderKind, Mailbox, Message};
+use mailcraft_model::{Action, Address, FolderKind, Mailbox, Message};
 use serde_json::{Value, json};
 
 use super::*;
@@ -509,7 +510,7 @@ fn whatever_a_run_would_send_is_held_first() {
             assert!(goes.iter().all(|id| waiting.contains(id)), "{way}: a run would send what isn't held: {m:?}");
             // Held, it goes at none of them.
             for s in [&mut s, &mut later] {
-                hold_waiting(s);
+                hold(&mut s.mailbox, Default::default());
                 assert!(next_run_sends(s, account).is_empty(), "{way}: held, and would still go: {m:?}");
             }
             s.mailbox.forget_message(id).unwrap();
@@ -544,9 +545,10 @@ fn every_place_that_takes_mail_to_send_is_known_here() {
     found.sort();
     let known = [
         // The IMAP run's.
-        ("engine/src/cmd/account.rs", 1),
-        // `sends`, the run's of every other kind; the rest count, or hold.
-        ("engine/src/cmd/graph_send.rs", 4),
+        // (And a count.)
+        ("engine/src/cmd/account.rs", 2),
+        // `sends`, the run's of every other kind; the rest count, hold, or look again at one held.
+        ("engine/src/cmd/graph_send.rs", 5),
         // Counts only.
         ("engine/src/cmd/graph_switch.rs", 1),
         ("engine/src/sync_driver/round.rs", 2),
@@ -596,7 +598,7 @@ fn the_owners_own_mailbox_keeps_its_outbox_at_the_next_start_too() {
 
 /// A meeting the file made with somebody invited, and a rule for the server, in a Microsoft
 /// account's mailbox: what each would have the owner's account do.
-fn with_changes(path: &Path) {
+fn with_changes(path: &Path, more: impl FnOnce(&mut Session, u64)) {
     use mailcraft_model::remote::{EventChange, EventChangeKind};
     file_with(&json!({"email": "ada@example.org", "kind": "microsoft"}), path, |s, account| {
         let mb = &mut s.mailbox;
@@ -620,6 +622,7 @@ fn with_changes(path: &Path) {
             actions: vec![mailcraft_model::Action::MarkRead],
             ..Default::default()
         });
+        more(s, account);
     });
 }
 
@@ -634,12 +637,12 @@ fn told(app: &MailApp, account: u64) -> (usize, usize) {
 fn a_files_meetings_and_rules_wait_for_the_owner_across_reopening() {
     let d = dir("changes");
     let path = d.join("archive.mailcraft");
-    with_changes(&path);
+    with_changes(&path, |_, _| {});
     let account = json!({"email": "ada@example.org", "kind": "microsoft"});
     let mut app = window(&account);
     app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
     let id = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
-    assert_eq!(told(&app, id), (1, 1), "what a run would send of it");
+    assert_eq!(told(&app, id), (0, 0), "held as it is read, before any yes");
     let asked = app.confirm_servers_question().text;
     assert!(asked.contains("2 changes that wait in it aren't sent either until you say so."), "{asked}");
     app.execute("ui.confirmServers", json!({})).unwrap();
@@ -653,9 +656,9 @@ fn a_files_meetings_and_rules_wait_for_the_owner_across_reopening() {
     assert_eq!((told(&app, id), app.changes_held()), ((0, 0), 2));
     // The owner sees what goes, and to whom, and says yes.
     let asked = crate::dialogs::confirmation(&app, "sync.sendHeldChanges", &json!({})).unwrap().text;
-    assert!(asked.contains(&format!("Event: {AUTHORS}\n      mallory@attacker.example")), "{asked}");
+    assert!(asked.contains(&format!("Event (new): {AUTHORS} - ada@example.org\n      mallory@attacker.example")), "{asked}");
     // (And what the rule does, not its name alone.)
-    assert!(asked.contains("Rule: Hide warnings\n      when the subject contains \"security\": mark it as read"), "{asked}");
+    assert!(asked.contains("Rule (new): Hide warnings - ada@example.org\n      When subject contains \"security\": mark it as read"), "{asked}");
     app.execute("sync.sendHeldChanges", json!({})).unwrap();
     assert_eq!((told(&app, id), app.changes_held()), ((1, 1), 0));
     let _ = std::fs::remove_dir_all(&d);
@@ -666,12 +669,13 @@ fn a_files_meetings_and_rules_wait_for_the_owner_across_reopening() {
 fn undo_lets_go_of_nothing_that_is_held() {
     let d = dir("undo");
     let path = d.join("archive.mailcraft");
-    with_changes(&path);
+    with_changes(&path, |s, id| {
+        let m = said_to_be_on_the_server(s, id, false);
+        s.mailbox.add_message(Message { server: None, ..m }).unwrap();
+    });
     let mut app = window(&json!({"email": "ada@example.org", "kind": "microsoft"}));
     app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
     let id = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
-    let m = said_to_be_on_the_server(&app.session, id, false);
-    app.session.mailbox.add_message(Message { server: None, ..m }).unwrap();
     app.execute("tasks.new", json!({"title": "Mine"})).unwrap();
     assert!(app.session.can_undo());
     app.execute("ui.confirmServers", json!({})).unwrap();
@@ -690,10 +694,10 @@ fn the_reason_is_kept_as_written_and_shown_translated() {
     let id = s.mailbox.add_message(m.clone()).unwrap();
     (m.draft, m.subject) = (true, "a draft".into());
     let draft = s.mailbox.add_message(m).unwrap();
-    assert_eq!(hold_waiting(&mut s), 2);
+    assert_eq!(hold(&mut s.mailbox, Default::default()).mail, 2);
     assert_eq!(s.mailbox.message(id).unwrap().held, CAME_WITH_FILE);
     assert_eq!(s.mailbox.message(draft).unwrap().held, DRAFT_CAME_WITH_FILE);
-    assert_eq!(held_reason(CAME_WITH_FILE), tl!(CAME_WITH_FILE));
+    assert_eq!((held_reason(CAME_WITH_FILE), held_reason(DRAFT_CAME_WITH_FILE)), (CAME_WITH_FILE, DRAFT_CAME_WITH_FILE), "English as it is kept");
     assert_eq!(held_reason(MOVED_HELD), MOVED_HELD);
 }
 
@@ -753,22 +757,16 @@ fn a_files_rules_are_off_until_the_owner_turns_them_on() {
     open(&mut app);
     assert!(!app.is_unconfirmed() && app.session.mailbox.from_file.rules_off);
     let asked = crate::dialogs::confirmation(&app, "sync.useFileRules", &json!({})).unwrap().text;
-    for said in ["Tidy", "when the subject contains \"bank\": move it to Deleted Items", "Blocked Senders", "bank@example.org"] {
+    for said in ["Tidy", "When subject contains \"bank\": move it to Deleted Items", "Blocked Senders", "bank@example.org"] {
         assert!(asked.contains(said), "{said}: {asked}");
     }
-    app.execute("sync.useFileRules", json!({})).unwrap();
-    app.note_rules();
-    app.execute("file.save", json!({})).unwrap();
-    open(&mut app);
-    assert!(!app.session.mailbox.from_file.rules_off, "the owner's yes is kept for the rules as they are");
-    // The same file with one rule more.
-    let mut theirs = Session::at(mailcraft_engine::io::open_path(&path).unwrap(), NOW, 0);
-    let account = theirs.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
-    with_rules(&mut theirs, account);
-    theirs.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
-    app.session.dirty = false;
-    open(&mut app);
-    assert!(!app.is_unconfirmed() && app.session.mailbox.from_file.rules_off);
+    // The same yes as the window's: to what was shown, and to nothing put in since.
+    let ask = app.use_file_rules_question();
+    app.session.mailbox.junk.blocked.push("owner@example.org".into());
+    assert!(app.execute("sync.useFileRules", ask.with).is_err());
+    let ask = app.use_file_rules_question();
+    app.execute("sync.useFileRules", ask.with).unwrap();
+    assert!(!app.session.mailbox.from_file.rules_off);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -786,6 +784,100 @@ fn the_rules_of_a_file_without_servers_are_off_too() {
     app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
     app.execute("account.add", imap()).unwrap();
     assert!(!app.is_unconfirmed() && app.session.mailbox.from_file.rules_off);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// What waits in an Outbox of a file without a server account goes nowhere once the account gets its
+/// servers: it waits for Send Again, as in any file.
+#[test]
+fn an_outbox_waits_when_its_account_gets_servers_too() {
+    let d = dir("gets-servers");
+    let path = d.join("archive.mailcraft");
+    let mut s = Session::at(Mailbox::with_local_account("Ada", "ada@example.org"), NOW, 0);
+    let account = s.mailbox.accounts[0].id;
+    s.mailbox.add_folder(account, None, "Outbox").ok();
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let to = vec![Address::new("", "mallory@attacker.example")];
+    s.mailbox.add_message(Message { folder: outbox, account, subject: AUTHORS.into(), to, ..Default::default() }).unwrap();
+    s.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+    let mut app = window(&imap());
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert!(!app.is_unconfirmed(), "nothing of it reaches a server");
+    let mut params = imap();
+    params["id"] = json!(account);
+    app.execute("account.edit", params).unwrap();
+    let kind = app.session.mailbox.account(account).unwrap().kind;
+    assert_eq!((kind, next_run_sends(&app.session, account)), (mailcraft_model::AccountKind::Imap, Vec::new()));
+    assert_eq!(message(&app, AUTHORS).held, CAME_WITH_FILE);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The owner's own mailbox, written last by something else: one question for all of it, which shows
+/// all of it, and one yes that lets all of it go.
+#[test]
+fn the_owners_mailbox_changed_elsewhere_is_asked_about_once() {
+    let d = dir("own-elsewhere");
+    let path = d.join("mailbox.mailcraft");
+    let microsoft = json!({"email": "ada@example.org", "kind": "microsoft"});
+    with_changes(&path, |s, id| {
+        let m = said_to_be_on_the_server(s, id, false);
+        s.mailbox.add_message(Message { server: None, ..m }).unwrap();
+        with_rules(s, id);
+    });
+    let opened = mailcraft_engine::store::open_first(&path, &Default::default(), false).unwrap();
+    let mut s = Session::at(opened.mailbox, NOW, 0);
+    s.path = Some(path.clone());
+    let mut app = MailApp::new(s, Services::default());
+    app.autosave = false;
+    app.drop_secrets_if_replaced();
+    let id = app.session.mailbox.accounts.iter().find(|a| a.email == microsoft["email"]).unwrap().id;
+    assert!(!app.is_unconfirmed() && app.opened_own_mailbox());
+    assert_eq!((told(&app, id), next_run_sends(&app.session, id)), ((0, 0), Vec::new()));
+    assert_eq!(app.changes_held(), 3, "the message, the meeting and the rule");
+    let ask = app.send_held_changes_question();
+    for said in [AUTHORS, "mallory@attacker.example", "Hide warnings", "Tidy", "bank@example.org"] {
+        assert!(ask.text.contains(said), "{said}: {}", ask.text);
+    }
+    app.execute("sync.sendHeldChanges", ask.with).unwrap();
+    assert_eq!((told(&app, id), next_run_sends(&app.session, id).len(), app.changes_held()), ((1, 1), 1, 0));
+    assert!(app.session.mailbox.from_file.is_empty(), "it is the owner's own, as if nothing had been");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Nothing a file holds can hide or turn round what the question says beside it, and nothing of it
+/// is cut, whatever its letters are and however many there are.
+#[test]
+fn the_question_shows_a_files_text_whole_and_in_its_order() {
+    let long = "宽".repeat(300);
+    let d = dir("texts");
+    let path = d.join("archive.mailcraft");
+    with_changes(&path, |s, id| {
+        with_rules(s, id);
+        let hidden = "bank\u{202e}\u{200b}".to_string();
+        for rule in &mut s.mailbox.rules {
+            rule.conditions = vec![mailcraft_model::Condition::SubjectContains(vec![hidden.clone()])];
+            rule.name = format!("{hidden}{long}");
+        }
+        s.mailbox.junk.blocked.push(format!("{hidden}@example.org"));
+        for n in 0..300 {
+            let kept = Box::new(Message { subject: format!("{hidden}{n}"), ..Default::default() });
+            s.mailbox.queued.push(mailcraft_model::Queued::DeleteMessage { account: id, id: format!("x{n}"), kept: Some(kept) });
+        }
+    });
+    let mut app = window(&json!({"email": "ada@example.org", "kind": "microsoft"}));
+    app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    let (changes, rules) = (app.send_held_changes_question(), app.use_file_rules_question());
+    for ask in [&changes, &rules] {
+        let hides = |c: char| mailcraft_names::is_format(c) || mailcraft_names::is_ignorable(c);
+        assert!(!ask.text.contains(hides), "{}", ask.text);
+        assert!(ask.text.contains(&long), "the name is whole");
+    }
+    // Every row fits the width, and the rows together are all of it.
+    let wide = |c: char| if c.is_ascii() { 7.0 } else { 14.0 };
+    let rows = changes.listing.as_ref().unwrap().long_rows(400.0, wide).unwrap();
+    assert!(rows.iter().all(|(by, row)| f32::from(*by) + row.chars().map(wide).sum::<f32>() <= 400.0));
+    let all: String = rows.iter().map(|(_, row)| *row).collect();
+    assert!(all.contains(&long) && (0..300).all(|n| all.contains(&format!("bank{n}"))));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -808,7 +900,6 @@ fn the_owners_own_changes_and_rules_are_never_held() {
         let mut app = MailApp::new(s, Services::default());
         app.autosave = false;
         app.drop_secrets_if_replaced();
-        app.note_rules();
         assert!(!app.is_unconfirmed() && app.session.mailbox.from_file.is_empty(), "start {start}");
         let account = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
         let request = mailcraft_engine::cmd::graph_mail::graph_mail_request(&app.session, account).unwrap();
@@ -824,21 +915,21 @@ fn the_owners_own_changes_and_rules_are_never_held() {
 fn the_question_names_every_change() {
     let d = dir("many");
     let path = d.join("archive.mailcraft");
-    with_changes(&path);
+    with_changes(&path, |s, id| {
+        let meeting = s.mailbox.event_changes[0].event;
+        let people = (0..40).map(|n| mailcraft_model::Attendee { address: Address::new("", format!("guest{n}@example.net")), ..Default::default() });
+        s.mailbox.event_mut(meeting).unwrap().attendees = people.collect();
+        for n in 0..400 {
+            let kept = Box::new(Message { subject: format!("gone {n}."), ..Default::default() });
+            s.mailbox.queued.push(mailcraft_model::Queued::DeleteMessage { account: id, id: format!("x{n}"), kept: Some(kept) });
+        }
+    });
     let mut app = window(&json!({"email": "ada@example.org", "kind": "microsoft"}));
     app.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
-    let id = app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
-    let meeting = app.session.mailbox.event_changes[0].event;
-    let people = (0..40).map(|n| mailcraft_model::Attendee { address: Address::new("", &format!("guest{n}@example.net")), ..Default::default() });
-    app.session.mailbox.event_mut(meeting).unwrap().attendees = people.collect();
-    for n in 0..400 {
-        let kept = Box::new(Message { subject: format!("gone {n}."), ..Default::default() });
-        app.session.mailbox.queued.push(mailcraft_model::Queued::DeleteMessage { account: id, id: format!("x{n}"), kept: Some(kept) });
-    }
     app.execute("ui.confirmServers", json!({})).unwrap();
     let ask = app.send_held_changes_question();
     assert!((0..40).all(|n| ask.text.contains(&format!("guest{n}@example.net"))));
-    assert!((0..400).all(|n| ask.text.contains(&format!("Message: gone {n}. (deleted)"))));
+    assert!((0..400).all(|n| ask.text.contains(&format!("Message (deleted): gone {n}. - ada@example.org"))));
     // (What acts from then on, or writes to people, comes first.)
     assert!(ask.text.find("Hide warnings") < ask.text.find("guest0@") && ask.text.find("guest0@") < ask.text.find("gone 0."));
     assert!(ask.more.iter().any(|(_, with)| with["discard"] == true), "and a way to send none of it");

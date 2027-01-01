@@ -1868,8 +1868,6 @@ const PEOPLE_SHOWN: usize = 6;
 const LISTING_ROWS: f32 = 8.5;
 /// The most items of a question's list laid out whole; a longer one only where it is in view.
 const LISTING_WHOLE: usize = 200;
-/// How many characters of a longer one go on a line.
-const LISTING_CHARS: usize = 56;
 
 /// What a batch question says: what the batch does, then each item it names, grouped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1901,16 +1899,26 @@ pub(crate) struct ListItem {
 impl Listing {
     /// Its lines, each with how far it is indented, when there are too many of them (or one is too
     /// long) to lay out whole at every frame.
-    fn long_rows(&self) -> Option<Vec<(i8, &str)>> {
+    /// Each is broken to fit the width `room` by what `wide` says a character takes, so that nothing of it is
+    /// cut however wide its letters are.
+    pub(crate) fn long_rows(&self, room: f32, mut wide: impl FnMut(char) -> f32) -> Option<Vec<(i8, &str)>> {
         let items = || self.groups.iter().flat_map(|g| &g.items);
-        let long = items().nth(LISTING_WHOLE).is_some() || items().any(|i| i.to.as_ref().is_some_and(|to| to.len() > LISTING_WHOLE * 20));
+        let long =
+            items().nth(LISTING_WHOLE).is_some() || items().any(|i| i.what.len().max(i.to.as_ref().map_or(0, String::len)) > LISTING_WHOLE * 20);
         long.then(|| {
             let mut rows = Vec::new();
             for group in &self.groups {
-                rows.push((0, group.heading.as_str()));
+                let mut broken = |by: i8, text| {
+                    for piece in pieces(text, room - f32::from(by), &mut wide) {
+                        rows.push((by, piece));
+                    }
+                };
+                broken(0, group.heading.as_str());
                 for item in &group.items {
-                    rows.extend(pieces(&item.what).map(|piece| (12, piece)));
-                    rows.extend(item.to.iter().flat_map(|to| pieces(to)).map(|piece| (28, piece)));
+                    broken(12, item.what.as_str());
+                    if let Some(to) = &item.to {
+                        broken(28, to.as_str());
+                    }
                 }
             }
             rows
@@ -1937,20 +1945,28 @@ impl Listing {
     }
 }
 
-/// `text` in pieces that each fit a line of a question's list, broken at a space where there is one.
-fn pieces(text: &str) -> impl Iterator<Item = &str> {
-    let mut rest = text;
-    std::iter::from_fn(move || {
-        if rest.is_empty() {
-            return None;
+/// `text` in pieces no wider than `room`, broken at a space where there is one. (A character wider than
+/// that is a piece of its own.)
+fn pieces<'t>(text: &'t str, room: f32, wide: &mut impl FnMut(char) -> f32) -> Vec<&'t str> {
+    let mut out = Vec::new();
+    let (mut from, mut taken, mut space) = (0usize, 0.0f32, None);
+    for (at, c) in text.char_indices() {
+        let w = wide(c);
+        if taken + w > room && at > from {
+            // (What follows the space it is broken at starts the next piece.)
+            let cut = space.filter(|s| *s > from).unwrap_or(at);
+            out.extend(text.get(from..cut));
+            from = cut;
+            taken = text.get(cut..at).unwrap_or_default().chars().map(&mut *wide).sum();
+            space = None;
         }
-        let end = rest.char_indices().nth(LISTING_CHARS).map_or(rest.len(), |(at, _)| at);
-        let head = rest.get(..end).unwrap_or(rest);
-        let cut = if end == rest.len() { end } else { head.rfind(' ').map_or(end, |at| at.saturating_add(1)) };
-        let (piece, left) = rest.split_at_checked(cut).unwrap_or((rest, ""));
-        rest = left;
-        Some(piece)
-    })
+        taken += w;
+        if c == ' ' {
+            space = Some(at.saturating_add(1));
+        }
+    }
+    out.extend(text.get(from..).filter(|rest| !rest.is_empty()));
+    out
 }
 
 /// How an account is named where its server is said to write to people: its address (its name
@@ -2153,13 +2169,18 @@ fn listing_ui(ui: &mut Ui, t: &Tokens, listing: &Listing) {
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
             // A list as long as a file makes it: only the lines in view are laid out, each cut to
             // the width beforehand, so that every one can be read.
-            if let Some(rows) = listing.long_rows() {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let room = ui.available_width() - ui.spacing().scroll.allocated_width() - 4.0;
+            // (A width is asked of the font once a character, whatever the list's length.)
+            let (ctx, mut widths) = (ui.ctx().clone(), std::collections::HashMap::new());
+            let wide = |c: char| *widths.entry(c).or_insert_with(|| ctx.fonts_mut(|f| f.glyph_width(&font, c)));
+            if let Some(rows) = listing.long_rows(room, wide) {
                 area.show_rows(ui, line - gap, rows.len(), |ui, seen| {
                     ui.spacing_mut().item_spacing.y = gap;
                     for (by, text) in rows.get(seen).unwrap_or_default() {
                         let ink = if *by == 28 { t.text_dim } else { t.text };
                         indented(ui, *by, |ui| {
-                            ui.add(egui::Label::new(egui::RichText::new(*text).color(ink)).truncate());
+                            ui.add(egui::Label::new(egui::RichText::new(*text).color(ink)).extend());
                         });
                     }
                 });

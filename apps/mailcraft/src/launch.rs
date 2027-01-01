@@ -34,6 +34,25 @@ pub fn start(job: impl FnOnce() -> Arrival + Send + 'static, wake: impl Fn() + S
     rx
 }
 
+/// Whether the mailbox the window starts with is the owner's own though nothing says that it was
+/// last written here ([`note_saves`]).
+static TRUSTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// From now on what is saved is noted in the settings folder `settings`
+/// ([`mailcraft_engine::store::own`]). Once in its life, at the first start since there are notes,
+/// an installation that was used before (its preferences are there) takes the mailbox it starts with
+/// for its own: a version that noted nothing wrote it last.
+pub fn note_saves(settings: &std::path::Path, used_before: bool) {
+    mailcraft_engine::store::own::note_saves_in(settings);
+    let _ = TRUSTS.set(mailcraft_engine::store::own::first_start() && used_before);
+}
+
+/// (A run that keeps nothing in the settings folder can know of no file; the one it was started with
+/// is the one its owner named.)
+fn trusts_the_first() -> bool {
+    TRUSTS.get().copied().unwrap_or(true)
+}
+
 /// The mailbox to start with and the file it is kept in (none for the sample, or without
 /// preferences), counting what is read of the file in `progress`, with what the owner is told
 /// first when the file couldn't be read, was damaged or was repaired.
@@ -92,7 +111,7 @@ pub fn first_mailbox(
             return Arrival::unreadable(Trouble::Locked(why));
         }
     }
-    match mailcraft_engine::store::open_for_window(&path, progress) {
+    match mailcraft_engine::store::open_first(&path, progress, trusts_the_first()) {
         Ok(opened) => {
             if let Some(notice) = opened.notice() {
                 log::warn!("{}: {notice}", path.display());

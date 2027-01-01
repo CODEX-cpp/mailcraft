@@ -273,8 +273,9 @@ impl MailApp {
     /// waits for the IMAP server any more, and an account its owner wasn't asked about gets the
     /// page.
     pub(crate) fn tick_graph_switch(&mut self) {
-        // (A mailbox from a file waits for its servers to be confirmed: nothing starts by itself.)
-        if self.dialog.is_some() || self.needs_setup() || self.unconfirmed || self.graph_switch_busy() {
+        // (A mailbox from a file waits for its servers to be confirmed, and for a word on the changes
+        // that came with it: nothing starts by itself.)
+        if self.dialog.is_some() || self.needs_setup() || self.unconfirmed || self.session.mailbox.from_file.mail || self.graph_switch_busy() {
             return;
         }
         let accounts: Vec<(Id, GraphSwitch)> =
