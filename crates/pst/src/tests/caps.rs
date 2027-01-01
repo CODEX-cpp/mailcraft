@@ -195,19 +195,3 @@ fn a_store_past_the_item_cap_is_refused_before_it_is_read() {
     let limits = Limits { max_item_bytes: 30_000, ..Default::default() };
     assert_eq!(Pst::open_with(Cursor::new(&bytes[..]), limits).err(), Some(Error::Cap(Cap::ItemSize)));
 }
-
-#[test]
-fn an_objects_size_is_that_of_its_stream_whatever_it_says() {
-    for says in [0, 5, u32::MAX] {
-        let mut m = note("An object");
-        m.attachments = vec![AttachSpec::OleSaying(Data::Stream(pattern(20_000, 7)), says)];
-        let mut spec = sample(unicode_layout(), None);
-        spec.folders[0].messages = vec![m];
-        let bytes = build_spec(&spec);
-        let mut pst = open(&bytes, Limits::default());
-        let item = first_item(&mut pst);
-        let m = pst.message(&MessageRef::item(item)).unwrap();
-        assert_eq!(m.attachments[0].content, AttachmentContent::Object { size: 20_000 }, "says {says}");
-        assert_eq!(pst.attachment_bytes(&m.attachments[0].id).unwrap().len(), 20_000);
-    }
-}

@@ -1,7 +1,5 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-use image::ImageEncoder as _;
-
 use super::*;
 
 /// A GIF 2000 pixels wide (wide enough to be made smaller) whose only frame says it is
