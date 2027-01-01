@@ -372,6 +372,35 @@ fn ticks(a: &mut MailApp) {
     }
 }
 
+/// Send/Receive pressed before the settings' key has come waits for it, and then goes with what was
+/// remembered: no password is asked for.
+#[test]
+fn a_send_receive_waits_for_the_settings_too() {
+    // (The store was read already in this run, or wasn't.)
+    for read_before in [false, true] {
+        let store = Store::of(&[(OLD, OF_ADA)]);
+        let (mailbox, id) = ada();
+        let (mut a, _) = start(Mailbox::with_local_account("", ""), &store);
+        a.seal_settings = true;
+        a.ui.remembered_keys.push(OLD.into());
+        ticks(&mut a);
+        let (mut b, went) = start(mailbox, &store);
+        b.seal_settings = true;
+        b.ui = serde_json::from_str(&serde_json::to_string(&a.prefs_to_keep()).unwrap()).unwrap();
+        if read_before {
+            b.secrets_asked = Some((b.session.openings(), true));
+        }
+        b.private_settings_tick();
+        assert!(b.settings_awaited());
+        assert_eq!(b.execute("ui.sync", json!({"account": id})).unwrap()["pending"], "secrets");
+        b.secrets_tick();
+        assert!(b.dialog.is_none() && went.lock().unwrap().is_empty(), "held");
+        ticks(&mut b);
+        assert!(b.dialog.is_none(), "nothing is asked for");
+        assert_eq!(went.lock().unwrap().iter().map(|(.., password)| password.as_str()).collect::<Vec<_>>(), [OF_ADA]);
+    }
+}
+
 /// Which names have ended is in the sealed part of the settings: the first read of the store waits
 /// until that part is open.
 #[test]

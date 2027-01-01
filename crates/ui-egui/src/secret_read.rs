@@ -215,6 +215,9 @@ impl MailApp {
         if (remember || migrate) && self.secrets_asked != Some((opening, remember)) {
             self.secrets_asked = Some((opening, remember));
             self.start_secret_read(migrate);
+        } else if !self.sync_after_secrets.is_empty() {
+            // (Held for the settings, which are here now.)
+            self.start_secret_read(false);
         }
     }
 
@@ -334,9 +337,13 @@ impl MailApp {
         if !accounts.into_iter().any(|a| self.store_may_know(a)) {
             return false;
         }
-        self.start_secret_read(false);
+        // (The settings say which old names may be looked at: `secrets_tick` reads once they are here.)
+        let waits = self.settings_awaited();
+        if !waits {
+            self.start_secret_read(false);
+        }
         // (Few: a button pressed again and again holds one run, not a queue of them.)
-        if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
+        if !waits && self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
         let asked_for = mailcraft_engine::p::u64(p, "account").and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
