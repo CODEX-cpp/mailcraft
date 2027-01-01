@@ -64,6 +64,10 @@ impl SecretStore for Locked {
         }
         (key == PASSWORD_KEY).then(|| self.kept.lock().unwrap().clone()).flatten()
     }
+    fn read(&self, key: &str) -> Result<Option<String>, mailcraft_host::SecretError> {
+        let got = self.get(key);
+        if self.refuses.load(Ordering::SeqCst) { Err(mailcraft_host::SecretError::Refused) } else { Ok(got) }
+    }
     fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
         Ok(())
     }
@@ -81,7 +85,6 @@ fn window(store: &Locked) -> (MailApp, Id, Id, Seen) {
     a.autosave = false;
     a.ui.remember_sign_in = true;
     a.ui.sign_ins_bound = true;
-    a.ui.sign_ins_unnamed = Some(Vec::new());
     let imap = a
         .execute(
             "account.add",
@@ -154,7 +157,7 @@ fn a_store_waiting_for_its_unlock_never_stops_the_window() {
     assert!(a.can_sync_quietly(imap));
     let (by_window, all) = store.asks();
     assert_eq!(by_window, 0);
-    assert_eq!(all, 4, "one background read: a password and a refresh token for each of the two accounts");
+    assert_eq!(all, 5, "one background read: a password and a refresh token for each of the two accounts, and the old name of the one not found");
 }
 
 #[test]

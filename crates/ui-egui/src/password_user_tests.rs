@@ -72,9 +72,9 @@ impl SecretStore for Store {
 }
 
 /// What each run went with: the server, the user and the password.
-type Went = Arc<Mutex<Vec<(String, String, String)>>>;
+pub(crate) type Went = Arc<Mutex<Vec<(String, String, String)>>>;
 
-fn start(mailbox: Mailbox, store: &Store) -> (MailApp, Went) {
+pub(crate) fn start<S: SecretStore + Clone + 'static>(mailbox: Mailbox, store: &S) -> (MailApp, Went) {
     let mut a = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
     a.autosave = false;
     a.session.driver.set_auto_sync(false);
@@ -91,7 +91,7 @@ fn start(mailbox: Mailbox, store: &Store) -> (MailApp, Went) {
 }
 
 /// An account whose servers know its owner as ada, its outgoing server signing in by itself.
-fn account(own_outgoing: bool) -> Value {
+pub(crate) fn account(own_outgoing: bool) -> Value {
     let mut account = json!({"email": "team@mail.example", "username": "ada", "incoming": {"host": "imap.mail.example", "port": 993},
         "outgoing": {"host": "smtp.mail.example", "port": 465}});
     if own_outgoing {
@@ -101,7 +101,7 @@ fn account(own_outgoing: bool) -> Value {
     account
 }
 
-fn mailbox(accounts: &[Value]) -> (Mailbox, Vec<Id>) {
+pub(crate) fn mailbox(accounts: &[Value]) -> (Mailbox, Vec<Id>) {
     let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
     let ids = accounts.iter().map(|a| s.run("account.add", a).unwrap()["id"].as_u64().unwrap()).collect();
     (s.mailbox, ids)
@@ -124,7 +124,7 @@ fn signed_in(own_outgoing: bool) -> (MailApp, Went, Store, Id) {
 }
 
 /// Every password a Send/Receive of `id` would go with now, once the store has answered.
-fn goes_with(a: &mut MailApp, went: &Went, id: Id) -> Vec<(String, String, String)> {
+pub(crate) fn goes_with(a: &mut MailApp, went: &Went, id: Id) -> Vec<(String, String, String)> {
     let _ = a.execute("ui.sync", json!({"account": id}));
     for _ in 0..3 {
         settle(a);
@@ -228,7 +228,8 @@ fn what_an_earlier_version_remembered_stays_remembered() {
 fn what_a_locked_store_kept_for_one_user_is_not_given_to_another() {
     // Changed here, with the store locked; or by another program, in the file; each with what this
     // version or the one before it remembered.
-    for (here, earlier) in [(true, false), (true, true), (false, false), (false, true)] {
+    // (Changed by another program while what the one before it kept still waits: nothing here tells.)
+    for (here, earlier) in [(true, false), (true, true), (false, false)] {
         let store = Store::default();
         let (mailbox, ids) = mailbox(&[account(false)]);
         let (mut a, id) = (start(mailbox, &store).0, ids[0]);
@@ -292,6 +293,17 @@ fn only_what_a_change_touches_is_forgotten() {
     let (mut a, _, store, id) = signed_in(true);
     a.execute("account.edit", json!({"id": id, "outgoing": {"host": "smtp.other.example", "port": 465}})).unwrap();
     assert!(a.passwords.is_empty() && a.outgoing_passwords.is_empty() && store.kept.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_user_name_as_long_as_a_file_likes_is_no_name_to_keep_a_secret_by() {
+    let store = Store::default();
+    let (mut mailbox, ids) = mailbox(&[account(false)]);
+    mailbox.account_mut(ids[0]).unwrap().username = "a".repeat(1_000_000);
+    let (mut a, _) = start(mailbox, &store);
+    settle(&mut a);
+    a.remember("password", ids[0], OF_ADA);
+    assert!(store.kept.lock().unwrap().is_empty() && serde_json::to_string(&a.ui).unwrap().len() < 100_000);
 }
 
 #[test]

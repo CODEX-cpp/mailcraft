@@ -320,6 +320,8 @@ mod of_the_mailbox;
 #[cfg(test)]
 mod of_the_mailbox_tests;
 #[cfg(test)]
+mod old_sign_ins_tests;
+#[cfg(test)]
 mod on_top_tests;
 mod open_shared;
 #[cfg(test)]
@@ -1137,9 +1139,14 @@ pub(crate) struct Stayed {
     pub(crate) there: Vec<String>,
 }
 
-/// What became of an entry that a forget went over while the store was being read.
+/// The longest name a secret is kept under, in bytes: it has the account's address, servers and user.
+const MAX_SECRET_NAME: usize = 4_096;
+
+/// What became of an entry while the store was being read.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Overtaken {
+    /// A newer one was written under its name.
+    Written,
     /// It is being deleted: how that ended isn't known yet.
     Asked,
     /// It may still be there: noted, if the read found it.
@@ -1532,11 +1539,9 @@ pub struct UiState {
     /// Passwords and sign-ins kept by the system are filed under the servers they go to; the
     /// ones kept before that were moved (once, for the mailbox opened at start).
     pub sign_ins_bound: bool,
-    /// The IMAP accounts whose password and sign-in an earlier version kept under a name that
-    /// doesn't say the user, and which still wait to be moved to the one that does
-    /// ([`secret_read`]): a hash of each new name, of the accounts as they were when this version first
-    /// saw the owner's mailbox. An entry is moved for no other. `None` until then.
-    pub sign_ins_unnamed: Option<Vec<String>>,
+    /// The names 0.19 kept an IMAP account's password and sign-in under, without the user, whose
+    /// entries are nobody's any more ([`MailApp::end_old_names`]): a hash of each.
+    pub old_names_ended: Vec<String>,
     /// The names (never the secrets) of every entry MailCraft has put in the credential store,
     /// so that removing the data, or turning remembering off, finds the ones of mailboxes that
     /// are no longer open.
@@ -1695,7 +1700,7 @@ impl Default for UiState {
             google_client_id: String::new(),
             remember_sign_in: true,
             sign_ins_bound: false,
-            sign_ins_unnamed: None,
+            old_names_ended: Vec::new(),
             remembered_keys: Vec::new(),
             confirmed_mailboxes: Vec::new(),
             held_told: Vec::new(),
@@ -5104,11 +5109,24 @@ impl MailApp {
         }
         let id = account.id;
         let key = Self::secret_key(kind, account);
-        let Some(store) = &self.services.secrets else { return };
-        match store.set(&key, secret) {
+        let old = mailcraft_host::secrets::nameless_secret_key(kind, account);
+        let Some(store) = self.services.secrets.clone() else { return };
+        // (A name as long as a file likes is no name to keep a secret by, or to note.)
+        let kept = if key.len() > MAX_SECRET_NAME { Err(SecretError::TooLong) } else { store.set(&key, secret) };
+        match kept {
             Ok(()) => {
                 self.secret_cache.insert(key.clone(), secret.into());
+                if self.secret_read.is_some() {
+                    self.read_forgotten.insert(key.clone(), Overtaken::Written);
+                }
                 self.index_secret_key(key);
+                // (What an earlier version kept is the older one from here on.)
+                if let Some(old) = old
+                    && self.end_old_names([old.clone()])
+                    && store.remove(&old).is_ok()
+                {
+                    self.ui.remembered_keys.retain(|key| *key != old);
+                }
             }
             Err(_) => {
                 // A store error can echo its input; never put it in diagnostics. A partial
@@ -5190,6 +5208,8 @@ impl MailApp {
         // (In this order: the names a try before this one failed at are last.)
         let mut seen = std::collections::HashSet::new();
         keys.retain(|key| seen.insert(key.clone()));
+        // (Those 0.19 made, by this mailbox's accounts and by others'.)
+        self.end_old_names(keys.iter().filter(|key| key.contains("|imap=") && !key.contains("|user=")).cloned());
         // A read of the store under way brought these from before the forget: not taken in, as
         // `forget_dav_entries` has it.
         if self.dav.secrets.is_reading() {
@@ -5275,6 +5295,7 @@ impl MailApp {
     /// calendar and contacts server's passwords.
     fn forget_secrets(&mut self, a: &mailcraft_model::Account, kinds: &[&str], with_dav: bool) {
         let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
+        self.end_old_names(kinds.iter().filter_map(|kind| mailcraft_host::secrets::nameless_secret_key(kind, a)));
         // A read of the store under way brought these from before the forget: not taken in, as
         // `forget_dav_entries` has it (an Undo of the removal would otherwise bring them back).
         if self.dav.secrets.is_reading() {
@@ -5683,9 +5704,8 @@ impl MailApp {
         };
         if self.secret_cache.get(&key).is_none_or(|stored| **stored == *wrong) {
             if let Some(store) = &self.services.secrets {
-                store.delete(&key);
+                old.iter().chain([&key]).for_each(|name| store.delete(name));
             }
-            self.secret_cache.remove(&key);
         }
         if self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key != (key, server) || *older.password == *wrong) {
             self.older_passwords.remove(&(account, outgoing));
@@ -5695,6 +5715,11 @@ impl MailApp {
             return;
         }
         held.remove(&account);
+            // (It may have come from an old name, and not be written under the account's own.)
+            let from_store = self.secret_cache.remove(&key).is_some();
+            let old =
+                self.session.mailbox.account(account).and_then(|a| mailcraft_host::secrets::nameless_secret_key(kind, a)).filter(|_| from_store);
+            self.end_old_names(old.clone());
         if let Some(older) = self.older_passwords.remove(&(account, outgoing)) {
             held.insert(account, older.password);
             self.session.password_restored(account, outgoing, older.waits);
