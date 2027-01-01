@@ -3229,6 +3229,12 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     // A category new on a list kept in step with Outlook, which the call gives an item or a rule
     // gives mail, is made there too (#661).
     what.push_str(&made_in_outlook_suffix(s, id, &bare));
+    // What came with a mailbox file isn't known to be the owner's: the question says so.
+    if crate::cmd::from_file::sends_held(s, id, &bare) {
+        what.push_str("; this message came with the mailbox file and is held until the owner lets it go");
+    } else if crate::cmd::from_file::lets_go(s, id, &bare) {
+        what.push_str("; rules that came with the mailbox file are off until the owner lets them run");
+    }
     // Another mailbox in view closes the message the owner is writing (#494); what isn't saved of
     // it goes to Drafts first, unless it is let go of (`discard`, #470).
     if matches!(id, "file.new" | "file.open") && owner_writing_any(s) {

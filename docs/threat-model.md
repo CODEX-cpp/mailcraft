@@ -686,10 +686,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   events, contacts, tasks and rules by the item and to its mail, folders, categories, reminders and
   snoozes by one switch (`mailcraft_model::FromFile`), until the owner has seen them, what each
   does, for which account and servers and who may be written to (past 500 of a kind, how many more), and
-  sends or discards them (`sync.sendHeldChanges`, which an agent never runs, and a script only with the
-  word for what it was shown). The question's buttons take no input from the control channel, whatever an
-  agent was allowed; nor does Send Again on one of its messages, Send of a draft of it in the Outbox, or
-  Run Rules Now while its rules are off, which an agent's own call asks the owner about each time. What the file claims of a server and a later run would act on is taken
+  sends or discards them (`sync.sendHeldChanges`). Every command that lets go of any of it (that answer,
+  the one for the rules, Send Again, Send of a held message however often it was saved since, Resend
+  Message of one, rules run while the file's are off) is refused where commands run, unless the window says
+  that it is the owner's own hand, or their yes to an agent's question about that very command, which
+  says that it came with the file. Nothing sent to the control channel is: no click or key on any button,
+  no script's command, whatever an agent was allowed. The command line is the caller's own hand. What the file claims of a server and a later run would act on is taken
   back. Changes the owner makes to that mailbox's mail while the switch is on wait with them; mail they
   send from it goes as ever.
 - The file's rules on this computer and its Safe and Blocked Senders leave arriving mail alone until the
@@ -698,7 +700,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - A file may name any number of changes of any number of people. Holding them costs what the file is large:
   they are counted, not copied, and those beyond the most MailCraft itself keeps waiting are left out and
   said (copies and moves of mail have no such limit, and are all held). They are settled against the
-  mailbox once the owner lets them go, not before.
+  mailbox once the owner lets them go, not before; those that no longer fit are then named or counted.
+- An address or a server's name in it may be of any length. One longer than any that can be used is said
+  to be that where the servers are confirmed, not shown, and such a mailbox can't be confirmed.
 - At the first start after the update that began to keep notes, the mailbox in its own place is taken for the
   owner's: its rules go on, what waits in it is asked about once. One named on the command line is not.
 - Who can write this installation's settings folder can make a file pass for its own; that is the owner's

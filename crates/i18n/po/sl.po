@@ -4799,7 +4799,7 @@ msgid "Clock"
 msgstr "Ura"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Zapri"
@@ -14448,6 +14448,12 @@ msgid "Not a date"
 msgstr "Ni datum"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Not all of its addresses and servers can be shown, so they can't be confirmed"
+msgstr "Vseh njegovih naslovov in strežnikov ni mogoče prikazati, zato jih ni mogoče potrditi"
+
+#. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Not allowed by your organisation"
@@ -15477,8 +15483,8 @@ msgstr "Samo vi lahko izberete, ali se vaše spremembe pošiljajo na koledarski 
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
 msgstr "To lahko storite le vi, s klikom v Datoteka › Informacije: nikoli se ne izvede za skript ali agenta"
 
-#. interface
-#: crates/ui-egui/src/unconfirmed.rs
+#. what a command says
+#: crates/engine/src/session.rs
 #, fuzzy
 msgid "Only you can let this go, by hand in the window"
 msgstr "To lahko sprostite samo vi, ročno v oknu"
@@ -30824,6 +30830,12 @@ msgstr "njegov naslov je na tem računalniku ali v zasebnem omrežju"
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
+msgid "its address or the name of a server is too long to be one"
+msgstr "njegov naslov ali ime strežnika je predolgo, da bi bilo pravo"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "its answered mark"
 msgstr "oznaka odgovora"
 
@@ -36637,6 +36649,16 @@ msgstr[0] "{n} nadaljnje vprašanje čaka."
 msgstr[1] "{n} nadaljnji vprašanji čakata."
 msgstr[2] "{n} nadaljnja vprašanja čakajo."
 msgstr[3] "{n} nadaljnjih vprašanj čaka."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "{n} more waiting calendar change couldn't be sent any more, and was given up"
+msgid_plural "{n} more waiting calendar changes couldn't be sent any more, and were given up"
+msgstr[0] "Še {n} čakajoče spremembe koledarja ni bilo več mogoče poslati in je bila opuščena"
+msgstr[1] "Še {n} čakajočih sprememb koledarja ni bilo več mogoče poslati in sta bili opuščeni"
+msgstr[2] "Še {n} čakajočih sprememb koledarja ni bilo več mogoče poslati in so bile opuščene"
+msgstr[3] "Še {n} čakajočih sprememb koledarja ni bilo več mogoče poslati in so bile opuščene"
 
 #. interface
 #: crates/ui-egui/src/files.rs

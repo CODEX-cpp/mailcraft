@@ -3691,10 +3691,6 @@ impl MailApp {
         if let Some(refused) = encryption::refused_when_driven(self, id, &params) {
             return Err(refused);
         }
-        // Nor does it let go of what came with a mailbox file, by whichever button, menu or key.
-        if let Some(refused) = self.kept_from_going(id, &params) {
-            return Err(refused);
-        }
         // Send with Encrypt on and a recipient with no Public key stops, naming them: Send
         // unencrypted, Remove or Cancel (#30 R18). The owner's press only; the engine refuses it for
         // everybody else.
@@ -4066,7 +4062,13 @@ impl MailApp {
         if mailcraft_engine::cmd::compose::leaves(id) {
             self.mark_agent_composes_before_close(id, &params);
         }
+        // Whether it is the owner's hand goes along as a fact (an agent's says so itself, `agent_gate`).
+        let whose = self.session.by_owner;
+        if self.session.agent.is_none() {
+            self.session.by_owner = Some(mailbox_encryption::by_owner(self));
+        }
         let r = self.session.run(id, &params);
+        self.session.by_owner = whose;
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
         }

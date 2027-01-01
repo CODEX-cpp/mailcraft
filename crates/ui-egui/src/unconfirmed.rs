@@ -356,7 +356,7 @@ fn and_more(n: usize) -> String {
 }
 
 /// What an account connects to ([`line`]), its address and its servers cut: for the lines of a list, which
-/// has many of one account, and for the bar. (Confirm Servers shows all of it.)
+/// has many of one account, and for the bar. (Confirm Servers shows all of it, or has no yes.)
 fn brief(a: &Account) -> String {
     listed(&format!("{} ({})", short(&a.email), short(&mailcraft_engine::cmd::account::connects_text(a))))
 }
@@ -435,11 +435,25 @@ fn sorting_groups(mb: &Mailbox) -> Vec<ListGroup> {
     groups
 }
 
+/// The most characters of an address and of a server's name, of all an account connects to, and of every
+/// account's together: no mailbox that can be used has more.
+const ADDRESS: usize = 320;
+const HOST: usize = 255;
+const CONNECTS: usize = 4_000;
+const ALL_CONNECT: usize = 100_000;
+
 /// What an account connects to, in a line, as the servers are confirmed: cleaned as every text of a file
-/// is ([`listed`]), and never cut, so that no long address or server hides one that comes after it.
-fn line(a: &Account) -> String {
-    let all = format!("{} ({})", a.email, mailcraft_engine::cmd::account::connects_text(a));
-    mailcraft_names::incoming(&all, usize::MAX).unwrap_or_default()
+/// is ([`listed`]), and never cut, so that no long address or server hides one that comes after it. `Err`:
+/// one is longer than any that can be used, and the line says that in its place.
+fn line(a: &Account) -> Result<String, String> {
+    let servers = mailcraft_engine::cmd::account::connects_text(a);
+    let over = |text: &str, most: usize| text.chars().nth(most).is_some();
+    let host = [&a.incoming, &a.outgoing].into_iter().flatten().any(|s| over(&s.host, HOST));
+    if over(&a.email, ADDRESS) || host || over(&servers, CONNECTS) {
+        let item = listed(&cut(&a.email, 80));
+        return Err(format!("{item} ({})", tl!("its address or the name of a server is too long to be one")));
+    }
+    Ok(mailcraft_names::incoming(&format!("{} ({servers})", a.email), usize::MAX).unwrap_or_default())
 }
 
 impl MailApp {
@@ -450,7 +464,28 @@ impl MailApp {
 
     /// Where each account of the open mailbox connects to, one line per account.
     pub fn account_servers(&self) -> Vec<String> {
-        self.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.has_server()).map(line).collect()
+        self.servers_to_confirm().0
+    }
+
+    /// [`Self::account_servers`], and whether all of it could be said: without that there is no yes.
+    fn servers_to_confirm(&self) -> (Vec<String>, bool) {
+        let accounts = self.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.has_server());
+        let (mut lines, mut all, mut room, mut more) = (Vec::new(), true, ALL_CONNECT, 0usize);
+        for said in accounts.map(line) {
+            all &= said.is_ok();
+            let said = said.unwrap_or_else(|why| why);
+            match room.checked_sub(said.chars().count()).filter(|_| more == 0) {
+                Some(left) => {
+                    room = left;
+                    lines.push(said);
+                }
+                None => more = more.saturating_add(1),
+            }
+        }
+        if more > 0 {
+            lines.push(and_more(more));
+        }
+        (lines, all && more == 0)
     }
 
     /// A mailbox has just taken the place of the one before: it is unconfirmed when it names
@@ -556,6 +591,10 @@ impl MailApp {
         if !self.unconfirmed {
             return Ok(json!({"confirmed": false}));
         }
+        // (Nobody can have seen where it all connects.)
+        if !self.servers_to_confirm().1 {
+            return Err(tl!("Not all of its addresses and servers can be shown, so they can't be confirmed").to_string());
+        }
         if let Some(path) = &self.session.path {
             let entry = ConfirmedMailbox {
                 path: kept_path(&path.to_string_lossy()),
@@ -632,18 +671,6 @@ impl MailApp {
             self.status(tl!("Only you can answer this question, by hand in the window"));
         }
         theirs
-    }
-
-    /// The refusal of command `id` when it would let go of something that came with a mailbox file
-    /// (`from_file::lets_go`: Send Again, Send of a draft held in the Outbox, Run Rules Now) and isn't the
-    /// owner's by hand, as for the questions ([`Self::owners_yes`]).
-    pub(crate) fn kept_from_going(&mut self, id: &str, params: &Value) -> Option<String> {
-        if crate::mailbox_encryption::by_owner(self) || !mailcraft_engine::cmd::from_file::lets_go(&self.session, id, params) {
-            return None;
-        }
-        let said = tl!("Only you can let this go, by hand in the window").to_string();
-        self.status(said.clone());
-        Some(said)
     }
 
     /// What the owner is asked before the changes that came with a mailbox file go: every one of
@@ -732,7 +759,8 @@ impl MailApp {
 
     /// What the owner is asked before the servers are confirmed.
     pub(crate) fn confirm_servers_question(&self) -> Question {
-        let list = self.account_servers().join("\n");
+        let (list, can) = self.servers_to_confirm();
+        let list = list.join("\n");
         let twice = if self.has_shared_address() {
             format!("\n\n{}", tl!("Two or more of these accounts have the same address. Only confirm if every one of their servers is yours."))
         } else {
@@ -767,7 +795,12 @@ impl MailApp {
                 then.push_str(tl!("Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."));
             }
             // (What the file puts into what the owner writes: seen in each message, and said here.)
-            let copied: Vec<String> = self.session.mailbox.accounts.iter().flat_map(|a| &a.always_cc).map(|a| listed(&a.email)).collect();
+            let mut all = self.session.mailbox.accounts.iter().flat_map(|a| &a.always_cc).map(|a| listed(&short(&a.email)));
+            let mut copied: Vec<String> = all.by_ref().take(PEOPLE).collect();
+            let more = all.count();
+            if more > 0 {
+                copied.push(and_more(more));
+            }
             if !copied.is_empty() {
                 then.push(' ');
                 then.push_str(&crate::i18n::fmt(
@@ -781,8 +814,16 @@ impl MailApp {
             }
         }
         let opening = self.held_back_because();
-        let text = format!("{opening}\n\n{list}{twice}{then}\n\n{}", tl!("Only confirm if you know these servers."));
-        Question::new(tl!("Confirm Servers"), text, tl!("Confirm servers"), Value::Null)
+        let last = if can {
+            tl!("Only confirm if you know these servers.")
+        } else {
+            tl!("Not all of its addresses and servers can be shown, so they can't be confirmed")
+        };
+        let text = format!("{opening}\n\n{list}{twice}{then}\n\n{last}");
+        // (Without a yes there is only the way back.)
+        let mut ask = Question::new(tl!("Confirm Servers"), text, if can { tl!("Confirm servers") } else { "" }, Value::Null);
+        ask.cancel = (!can).then(|| tl!("Close").to_string());
+        ask
     }
 
     /// Whether the open mailbox is the owner's own (held back only because two accounts have one

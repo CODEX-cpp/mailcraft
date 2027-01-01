@@ -147,25 +147,37 @@ fn outboxes(mailbox: &Mailbox) -> HashSet<Id> {
     queues
 }
 
-/// The messages held because they came with a mailbox file.
+/// The messages held in an Outbox because they came with a mailbox file. (One taken out of it keeps
+/// its mark and waits for nothing: put back, it is held still.)
 pub fn held_mail(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.messages.values().filter(|m| is_held(m)).map(|m| m.id).collect()
+    let queues = outboxes(mailbox);
+    mailbox.messages.values().filter(|m| is_held(m) && queues.contains(&m.folder)).map(|m| m.id).collect()
 }
 
-fn is_held(m: &Message) -> bool {
+pub(super) fn is_held(m: &Message) -> bool {
     [CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, WAITED, DRAFT_WAITED].contains(&m.held.as_str())
 }
 
-/// Whether command `id` lets go of something that came with a mailbox file, one thing at a time beside
-/// the owner's answers for all of it: it sends a message held for that, or runs rules that are off for
-/// it. That is the owner's to do: never input from the control channel, and an agent's only when the
-/// owner says yes to it there and then.
+/// Whether command `id` lets go of something that came with a mailbox file: it sends a message held for
+/// that, writes one again that would go then, runs rules that are off for it, or is the owner's answer for
+/// all of it. That is the owner's to do. Asked in one place, where every command runs
+/// (`Session::run_here`), with [`Session::by_owner`]: never input from the control channel, and an agent's
+/// only when the owner says yes to it there and then ([`crate::agent::classify`]).
 pub fn lets_go(s: &Session, id: &str, params: &Value) -> bool {
+    match id {
+        "sync.sendHeldChanges" | "sync.useFileRules" => p::bool(params, "show") != Some(true),
+        "mail.resend" => p::message_strict(params).ok().flatten().or(s.reading()).and_then(|m| s.mailbox.message(m)).is_some_and(is_held),
+        "rules.run" => s.mailbox.from_file.rules_off,
+        _ => sends_held(s, id, params),
+    }
+}
+
+/// Whether command `id` sends a message that is held because it came with a mailbox file.
+pub(crate) fn sends_held(s: &Session, id: &str, params: &Value) -> bool {
     let held = |m: Option<Id>| m.and_then(|m| s.mailbox.message(m)).is_some_and(is_held);
     match id {
         "mail.sendAgain" => held(p::message_strict(params).ok().flatten().or(s.reading())),
-        "compose.send" | "compose.sendLater" => held(s.compose_named(params).and_then(|c| c.draft)),
-        "rules.run" => s.mailbox.from_file.rules_off,
+        "compose.send" | "compose.sendLater" => s.compose_named(params).is_some_and(|c| c.came_with_file || held(c.draft)),
         _ => false,
     }
 }
@@ -334,7 +346,7 @@ fn drop_events(mb: &mut Mailbox, changes: &[EventChange]) {
     }
     log::warn!("calendar: {} waiting changes that came with a mailbox file were given up without being sent", changes.len());
     // (Looked up, not looked for: a file may have any number of each.)
-    let mut there: HashMap<(Id, String), Id> = mb.events.values().rev().map(|e| ((e.origin.account, e.origin.id.clone()), e.id)).collect();
+    let mut there = super::remote::places(mb);
     // (The last first: the event ends as it was before the first of them.)
     for change in changes.iter().rev() {
         super::remote::discard(mb, change, &mut there);

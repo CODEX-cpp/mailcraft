@@ -1157,6 +1157,7 @@ const LONG: &str = "MAILCRAFT_TEST_LONG_ADDRESS";
 /// there, and whole where the servers are confirmed. In a process of its own, whose memory is limited.
 #[test]
 fn a_very_long_address_is_cut_in_every_line() {
+    use egui_kittest::{Harness, kittest::Queryable};
     if std::env::var_os(LONG).is_none() {
         let (test, me) = ("unconfirmed::outbox_tests::a_very_long_address_is_cut_in_every_line", std::env::current_exe().unwrap());
         let mut run = std::process::Command::new(if cfg!(target_os = "linux") { "sh".as_ref() } else { me.as_os_str() });
@@ -1187,11 +1188,85 @@ fn a_very_long_address_is_cut_in_every_line() {
     for ask in [&changes, &rules] {
         assert!(ask.text.len() < 2 << 20 && ask.text.contains(" - longlong"), "{}", ask.text.len());
     }
-    let servers = app.confirm_servers_question().text;
-    assert!(
-        servers.contains(&format!("{long}@example.org")) && servers.contains(&format!("imap {long}.example.org:993, smtp smtp.example.org:465")),
-        "whole there"
+    // Where the servers are confirmed it is said to be too long, and there is no yes to it, by nobody.
+    app.unconfirmed = true;
+    let mut w = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 900.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
     );
+    w.run_steps(4);
+    w.state_mut().ask_to_confirm_servers().unwrap();
+    w.run_steps(4);
+    assert!(w.query_by_label_contains("is too long to be one").is_some() && w.query_by_label("Close").is_some());
+    let app = w.state_mut();
+    assert!(app.execute("ui.confirmServers", json!({})).is_err() && app.unconfirmed);
+    let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = &app.dialog else { panic!("not asked") };
+    assert!(ask.action.is_empty() && ask.more.is_empty() && ask.text.len() < 10_000, "{}", ask.text.len());
+    // Nor to more accounts than can be looked at, with all the people each of them copies.
+    let mb = &mut app.session.mailbox;
+    mb.account_mut(id).unwrap().always_cc = vec![mailcraft_model::Address::new("", &long); 60];
+    for i in 0..2_000 {
+        let (email, kind) = (format!("{i}-{}@example.org", "a".repeat(200)), mailcraft_model::AccountKind::Imap);
+        mb.add_account(mailcraft_model::Account { email, kind, ..Default::default() });
+    }
+    let many = app.confirm_servers_question();
+    assert!(many.action.is_empty() && many.text.contains(" more") && many.text.len() < 200_000, "{}", many.text.len());
+}
+
+/// An agent that may send is asked about all the same, in words that say where it is from; the owner's yes
+/// lets that one go.
+#[test]
+fn an_agents_send_again_goes_on_the_owners_yes_alone() {
+    for yes in [false, true] {
+        let (mut app, _) = own_with_mail(&format!("agent-{yes}"), mailcraft_model::CameFrom::Elsewhere);
+        let id = message(&app, "Mine").id;
+        let (mut req, _reply) = crate::ControlRequest::new("engine.execute", json!({"command": "mail.sendAgain", "params": {"id": id}}));
+        req.agent = Some(mailcraft_engine::agent::Class::ALL.to_vec());
+        let _ = crate::control::handle(&mut app, &egui::Context::default(), &req);
+        assert!(!message(&app, "Mine").held.is_empty());
+        assert!(app.asking.front().is_some_and(|a| a.what.contains("this message came with the mailbox file")));
+        crate::agent_gate::answer(&mut app, yes);
+        assert_eq!(message(&app, "Mine").held.is_empty(), yes);
+        assert!(!message(&app, "Mine too").held.is_empty() && app.session.by_owner.is_none());
+    }
+}
+
+/// What every ordinary account connects to is shown whole, up to the longest address and name of a server.
+#[test]
+fn the_longest_address_and_server_that_can_be_are_shown_whole_and_confirmed() {
+    let (mut app, id) = own_with_mail("longest-address", mailcraft_model::CameFrom::Elsewhere);
+    let (email, host) = (format!("{}@example.org", "a".repeat(308)), "h".repeat(255));
+    let account = app.session.mailbox.account_mut(id).unwrap();
+    account.email.clone_from(&email);
+    account.incoming.as_mut().unwrap().host.clone_from(&host);
+    app.unconfirmed = true;
+    let ask = app.confirm_servers_question();
+    assert!(ask.text.contains(&email) && ask.text.contains(&host) && !ask.action.is_empty());
+    for longer in [true, false] {
+        let account = app.session.mailbox.account_mut(id).unwrap();
+        account.email = if longer { format!("a{email}") } else { email.clone() };
+        account.incoming.as_mut().unwrap().host = if longer { host.clone() } else { format!("h{host}") };
+        assert!(app.confirm_servers_question().action.is_empty() && app.confirm_servers().is_err());
+    }
+}
+
+/// The changes given up once the owner let them go are each named or counted.
+#[test]
+fn changes_given_up_after_the_yes_are_named_or_counted() {
+    use mailcraft_model::remote::EventChange;
+    let (mut app, id) = own_with_mail("given-up", mailcraft_model::CameFrom::Elsewhere);
+    let change = |n: u64| EventChange { account: id, event: 90_000 + n, remote: format!("gone-{n}"), ..Default::default() };
+    app.session.mailbox.event_changes = (0..1_500).map(change).collect();
+    let dropped = mailcraft_engine::cmd::remote::settle_changes(&mut app.session);
+    assert_eq!(dropped.len(), 1_500);
+    app.tell_dropped(&dropped);
+    let said = &app.sync_problems.iter().find(|(a, ..)| *a == id).unwrap().3;
+    assert_eq!(said.len(), 21);
+    assert!(said[20].to_string().starts_with("1480 more waiting calendar changes"), "{}", said[20]);
 }
 
 /// A held message, a draft held in the Outbox and rules that are off go by the owner's hand alone, by
@@ -1216,7 +1291,15 @@ fn input_from_the_control_channel_lets_nothing_of_a_file_go() {
         let refused = app.run(command, params.clone()).unwrap_err();
         assert_eq!(refused, "Only you can let this go, by hand in the window", "{command}");
         assert!(app.session.mailbox == before && app.dialog.is_none(), "{command}");
+        // Nor as a command of its own, asked for by no agent and no button.
+        app.touch_control();
+        assert_eq!(app.execute(command, params).unwrap_err(), refused, "{command}");
+        assert!(app.session.mailbox == before, "{command}");
     }
+    let seen = app.send_held_changes_question().with;
+    app.touch_control();
+    assert!(app.execute("sync.sendHeldChanges", json!({"show": true})).is_ok());
+    assert!(app.execute("sync.sendHeldChanges", seen).is_err() && app.execute("sync.useFileRules", json!({})).is_err());
     for _ in 0..8 {
         app.track_choice();
     }

@@ -188,7 +188,12 @@ fn set_time(s: &mut Session, v: &Value) -> CmdResult {
 /// Take the message `id` out of its Outbox into its account's Drafts, to be written again or left
 /// there: without its time, and never sent unless Send is pressed again. Public for Open Draft.
 pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
-    let m = takeable(s, id)?;
+    takeable(s, id)?;
+    to_drafts(s, id)
+}
+
+fn to_drafts(s: &mut Session, id: Id) -> Result<(), CmdError> {
+    let m = s.mailbox.message(id).cloned().ok_or_else(|| failed!("no message with id {id}", id))?;
     // Some Bcc recipients have their copy already (a run that stopped half way): written again and
     // sent, it would go to them a second time. It stays to go to the rest (CodeRabbit on #1116).
     if !m.blind_sent.is_empty() {
@@ -221,6 +226,18 @@ pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
         s.undo_send = None;
     }
     s.mailbox_changed();
+    Ok(())
+}
+
+/// The message `id`, held because it came with a mailbox file, becomes a draft of this computer's alone
+/// (no server has it, whatever its file said), and is held as that.
+pub(super) fn held_to_draft(s: &mut Session, id: Id) -> Result<(), CmdError> {
+    use super::from_file::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED};
+    let m = s.mailbox.message_mut(id)?;
+    let why = if m.held == CAME_WITH_FILE { DRAFT_CAME_WITH_FILE } else { DRAFT_WAITED };
+    (m.server, m.server_draft, m.uid, m.synced) = (None, None, 0, None);
+    to_drafts(s, id)?;
+    s.mailbox.message_mut(id)?.set_held(why.to_string(), false);
     Ok(())
 }
 

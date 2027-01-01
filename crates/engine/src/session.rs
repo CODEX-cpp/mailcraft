@@ -1003,6 +1003,10 @@ pub struct Compose {
     /// ([`mailcraft_model::sync::ServerDraft::earlier`]): the window says so. Not kept.
     #[serde(skip)]
     pub earlier_draft: bool,
+    /// The message it was opened from is held because it came with a mailbox file
+    /// ([`crate::cmd::from_file`]): sending it lets that go, whatever became of that message.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub came_with_file: bool,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1890,6 +1894,10 @@ pub struct Session {
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
+    /// Whether what runs now is the owner's own doing, where the window knows it: their hand, and not
+    /// input the control channel sent, or their yes to what an agent asked. `None`: it is, unless an
+    /// agent runs it. What came with a mailbox file goes by this alone. Never saved.
+    pub by_owner: Option<bool>,
     /// A script is running commands (the CLI). A compose opened then is marked as started by an
     /// agent or a script, so opening the draft later leaves the original (#1584). Never saved.
     /// Not an agent: the CLI still runs as the owner, without an agent's allow list.
@@ -2363,6 +2371,7 @@ impl Session {
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
             agent: None,
+            by_owner: None,
             scripted: false,
             owner_changing: Vec::new(),
             only_shown: None,
@@ -5639,8 +5648,9 @@ impl Session {
     pub fn mailbox_changed(&mut self) {
         self.rev += 1;
         self.dirty = true;
-        // (Nothing of a file's is left that would sort the mail: what the owner makes from here on runs.)
-        if self.mailbox.from_file.rules_off && !self.mailbox.sorts_mail() {
+        // (Nothing of a file's is left that would sort the mail: what the owner makes from here on runs.
+        // A rule only switched off is left.)
+        if self.mailbox.from_file.rules_off && !self.mailbox.sorts_mail() && self.mailbox.rules.iter().all(|r| r.on_server()) {
             self.mailbox.from_file.rules_off = false;
         }
         self.normalize();
@@ -6810,6 +6820,17 @@ impl Session {
         }
         let reg = self.registry.clone();
         let Some(spec) = reg.get(id) else { return Err(CmdError::Unknown(id.to_string())) };
+        // What came with a mailbox file goes by the owner's own doing, whichever button, menu, key,
+        // question, script or agent it is that asks.
+        if !self.by_owner.unwrap_or(self.agent.is_none()) && crate::cmd::from_file::lets_go(self, id, params) {
+            return Err(match &self.agent {
+                Some(_) => CmdError::Failed(format!(
+                    "`{id}` would let go of what came with the mailbox file, which only the owner does, by hand in the window: nothing was done"
+                )),
+                None => crate::cmd::fail("Only you can let this go, by hand in the window"),
+            });
+        }
+        let sends_held = crate::cmd::from_file::sends_held(self, id, params);
         // Work Offline: nothing that would go to a server is asked for (a host, a script, an agent).
         if self.prefs.offline && crate::cmd::send_receive::ASKS_A_SERVER.contains(&id) {
             return Err(CmdError::Disabled(crate::cmd::send_receive::OFFLINE.to_string()));
@@ -6939,7 +6960,9 @@ impl Session {
                 Err(failed!("{command} failed unexpectedly; nothing was changed", command = mailcraft_i18n::Arg::words(spec.label)))
             }
         };
-        let ends_steps = std::mem::take(&mut self.ends_steps);
+        // (A message of a mailbox file that is sent leaves no step: a redo would send it again once it is
+        // held again.)
+        let ends_steps = std::mem::take(&mut self.ends_steps) || sends_held;
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
         let opened = self.opened.take().filter(|_| result.is_ok());

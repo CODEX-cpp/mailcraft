@@ -774,3 +774,92 @@ fn a_yes_says_what_it_saw() {
     yes(&mut s, "sync.sendHeldChanges", json!({"all": true})).unwrap();
     assert!(s.mailbox.from_file.rules_off && s.mailbox.held_count() == 0);
 }
+
+/// A message held for having come with a file is that still when it is opened, saved, closed, opened again
+/// or written again: an agent allowed to send is asked about, and the owner sends it once.
+#[test]
+fn a_held_message_written_again_is_held_still() {
+    use crate::agent::{Class, Verdict, check};
+    for (draft, saves) in [(true, true), (true, false), (false, true), (false, false)] {
+        let (mut s, account, _) = in_step(AccountKind::Imap);
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        let m = Message {
+            folder,
+            account,
+            draft,
+            subject: "Mine".into(),
+            from: Address::new("", "ada@example.org"),
+            to: vec![Address::new("", "bo@example.org")],
+            ..Default::default()
+        };
+        let id = s.mailbox.add_message(m).unwrap();
+        let why = if draft { super::DRAFT_WAITED } else { super::WAITED };
+        s.mailbox.message_mut(id).unwrap().set_held(why.to_string(), false);
+        let open = if draft { "mail.editDraft" } else { "mail.resend" };
+        if !draft {
+            s.agent = Some(Class::ALL.to_vec());
+            let refused = s.run(open, &json!({"id": id})).unwrap_err().to_string();
+            assert!(refused.contains("only the owner") && s.compose.is_none() && super::held_mail(&s.mailbox) == [id], "{refused}");
+            s.agent = None;
+        }
+        s.run(open, &json!({"id": id})).unwrap();
+        let asked = |s: &mut Session, what: &str| {
+            let verdict = check(s, "compose.send", &json!({}), &Class::ALL);
+            assert!(
+                matches!(&verdict, Verdict::Ask(_, said) if said.contains("this message came with the mailbox file")),
+                "{draft} {what}: {verdict:?}"
+            );
+            // (Whatever a gate before it let through, nothing of it goes where commands run.)
+            s.agent = Some(Class::ALL.to_vec());
+            assert!(s.run("compose.send", &json!({})).unwrap_err().to_string().contains("only the owner"), "{draft} {what}");
+            s.agent = None;
+        };
+        asked(&mut s, "opened");
+        if saves {
+            s.run("compose.set", &json!({"body": "Longer"})).unwrap();
+            s.run("compose.saveDraft", &json!({})).unwrap();
+            asked(&mut s, "saved");
+            let saved = s.compose.as_ref().unwrap().draft.unwrap();
+            assert!(super::held_mail(&s.mailbox).is_empty(), "a draft in Drafts waits for nothing");
+            s.run("compose.close", &json!({})).unwrap();
+            s.run("mail.editDraft", &json!({"id": saved})).unwrap();
+            asked(&mut s, "opened again");
+        }
+        s.run("compose.send", &json!({})).unwrap();
+        let out: Vec<_> = s.mailbox.messages.values().filter(|m| m.subject == "Mine").map(|m| (m.folder, m.held.clone())).collect();
+        assert_eq!(out, [(folder, String::new())], "{draft} {saves}: once, by the owner");
+        assert!(!s.can_undo() && !s.can_redo(), "{draft} {saves}");
+    }
+}
+
+/// Send Again undone holds the message again, and nobody's Redo sends it: there is none.
+#[test]
+fn no_redo_sends_a_message_that_came_with_a_file() {
+    for (why, steps) in [(super::WAITED, false), ("refused", true)] {
+        let (mut s, account, _) = in_step(AccountKind::Imap);
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        let id = s.mailbox.add_message(Message { folder, account, subject: "Mine".into(), ..Default::default() }).unwrap();
+        s.mailbox.message_mut(id).unwrap().set_held(why.to_string(), false);
+        s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+        assert_eq!((s.mailbox.message(id).unwrap().held.as_str(), s.can_undo()), ("", steps), "{why}");
+    }
+}
+
+/// A file's rules switched off and on again are still the file's; once none is left, the owner's own run.
+#[test]
+fn switching_a_files_rules_off_and_on_turns_none_of_them_on() {
+    let (mut s, account) = file();
+    s.mailbox.rules.clear();
+    let rule = mailcraft_model::Rule { id: s.mailbox.alloc_id(), name: "Tidy".into(), account, enabled: true, ..Default::default() };
+    let id = rule.id;
+    s.mailbox.rules.push(rule);
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+    for enabled in [false, true] {
+        s.run("rules.enable", &json!({"id": id, "enabled": enabled})).unwrap();
+        s.mailbox_changed();
+        assert!(s.mailbox.rules[0].enabled == enabled && s.mailbox.from_file.rules_off, "{enabled}");
+    }
+    s.run("rules.remove", &json!({"id": id})).unwrap();
+    s.mailbox_changed();
+    assert!(!s.mailbox.from_file.rules_off);
+}

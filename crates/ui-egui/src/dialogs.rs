@@ -266,7 +266,7 @@ fn labs_mark(ctx: &egui::Context, dark: bool) -> Option<egui::TextureHandle> {
 pub struct Question {
     pub title: String,
     pub text: String,
-    /// The button that goes ahead (`Delete`, `Empty`, `Remove`).
+    /// The button that goes ahead (`Delete`, `Empty`, `Remove`). Empty: there is none, only the way back.
     pub action: String,
     /// What going ahead adds to the command's parameters; nothing (`null`) for a question whose
     /// only answer is yes, which is noted as `"confirmed": true` and asks nothing more.
@@ -3654,6 +3654,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             if ui.add(egui::Button::new(label.as_str()).min_size(vec2(72.0, 26.0))).clicked() {
                                 picked = Some(with.clone());
                             }
+                        }
+                        if ask.action.is_empty() {
+                            return;
                         }
                         let action = if ask.permanent {
                             crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))

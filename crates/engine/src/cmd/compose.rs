@@ -1595,7 +1595,7 @@ pub(super) fn open_draft(s: &mut Session, id: Id) -> CmdResult {
 
 /// Resend Message: a message the owner sent, as a new message with what it had (recipients,
 /// subject, text, files, where replies go), sent only when the owner presses Send. The original
-/// stays as it is.
+/// stays as it is, unless it is held and never went.
 fn resend(s: &mut Session, v: &Value) -> CmdResult {
     let m = source_message(s, v)?;
     if m.draft {
@@ -1616,6 +1616,12 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
         return Err(fail("this message isn't downloaded: open it once you're online, then send it again"));
     }
     has_its_text(&m)?;
+    // One that came with a mailbox file never went: it is taken out of the Outbox to be written again,
+    // so that it goes once.
+    if super::from_file::is_held(&m) {
+        super::send_later::held_to_draft(s, m.id)?;
+        return edit_draft(s, &json!({"id": m.id}));
+    }
     let c = reopened(s, &m)?;
     let account = composing_account(s, c.account);
     let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, ..c })?;
@@ -2142,6 +2148,7 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
         delivery_receipt: m.delivery_receipt,
         sign: m.sign,
         encrypt: m.encrypt,
+        came_with_file: super::from_file::is_held(m),
         send_at: m.send_at,
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -3286,6 +3293,13 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let old = c.draft.and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
     let mut m = build_as(s, &c, false, old.as_ref().map(|o| o.message_id.as_str()).filter(|id| !id.is_empty()))?;
     m.draft = true;
+    // (One that came with a mailbox file is that still, however often it is saved.)
+    if c.came_with_file {
+        m.set_held(
+            old.as_ref().filter(|o| super::from_file::is_held(o)).map_or(super::from_file::DRAFT_CAME_WITH_FILE, |o| &o.held).to_string(),
+            false,
+        );
+    }
     // An agent or a script started it: opening the draft later still leaves the original (#1584).
     m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures,

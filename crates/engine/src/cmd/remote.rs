@@ -1492,7 +1492,17 @@ pub(super) fn tidy_changes(mailbox: &mut Mailbox) -> Vec<Dropped> {
         log::debug!("calendar: {said_nothing} waiting changes had nothing left to send");
     }
     mailbox.event_changes = kept;
-    given_up.iter().take(MAX_OUTCOMES).map(|(change, reason)| give_up(mailbox, change, reason, None)).collect()
+    // (Of many, each event is looked up, not looked for, and the log has one line.)
+    let many = (given_up.len() > MAX_MESSAGES).then(|| places(mailbox));
+    if many.is_some() {
+        log::warn!("calendar: {} waiting changes were given up without being sent", given_up.len());
+    }
+    given_up.iter().map(|(change, reason)| give_up(mailbox, change, reason, many.as_ref())).collect()
+}
+
+/// Where each event is, by its account and what its server calls it.
+pub(super) fn places(mailbox: &Mailbox) -> HashMap<(Id, String), Id> {
+    mailbox.events.values().rev().map(|e| ((e.origin.account, e.origin.id.clone()), e.id)).collect()
 }
 
 /// Whether a noted change has nothing to tell the server any more: the event is, in everything
