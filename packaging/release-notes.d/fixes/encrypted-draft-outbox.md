@@ -1,0 +1,1 @@
+- A draft marked Encrypt that is moved into an Outbox no longer leaves as readable text when it can't be Encrypted: whatever the account, it is held there, with the reason, until it is opened and sent with Send.

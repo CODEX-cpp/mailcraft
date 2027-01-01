@@ -2009,3 +2009,42 @@ fn a_marker_without_this_mailboxs_tag_is_not_looked_for() {
     let looked = crate::cmd::graph_drafts::clear_copies(&s.mailbox, a, NOW);
     assert_eq!(looked, [crate::cmd::graph_drafts::marker(&tag, 8, 2)]);
 }
+
+/// A draft with Encrypt on, saved as written (nothing here could keep it Encrypted), and moved into
+/// the Outbox of any kind of account: it is held here, or handed to a run that every sending path
+/// refuses, whole and never as the draft its server has. None goes in the clear.
+#[test]
+fn a_draft_to_be_encrypted_moved_into_an_outbox_is_never_handed_over_as_one_that_may_go() {
+    use mailcraft_model::AccountKind;
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Imap, AccountKind::Jmap] {
+        for on_server in [false, true] {
+            let mut s = Session::empty();
+            s.clock.now = Some(NOW);
+            let a = s.run("account.add", &json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+            s.run("mail.new", &json!({"to": "kit@lumen.example", "subject": "Plan", "account": a})).unwrap();
+            if on_server {
+                // Saved before Encrypt was turned on: the server has a clear draft of it.
+                s.run("compose.saveDraft", &json!({})).unwrap();
+            }
+            s.run("compose.encrypt", &json!({"value": true})).unwrap();
+            let id = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+            s.run("compose.close", &json!({})).unwrap();
+            s.mailbox.account_mut(a).unwrap().kind = kind;
+            let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+            s.run("mail.move", &json!({"ids": [id], "folder": outbox})).unwrap();
+            let m = s.mailbox.message(id).unwrap();
+            assert!(m.draft && m.encrypt == Some(true) && !m.sealed_draft, "{kind:?}");
+            s.send_hold_unanswered(a);
+            let holds = matches!(kind, AccountKind::Imap | AccountKind::Jmap);
+            let sends = crate::cmd::graph_send::sends(&s, a);
+            assert_eq!(sends.len(), usize::from(!holds), "{kind:?}");
+            for send in &sends {
+                let mime = send.mime.as_deref().expect("as its own bytes, never as the server's draft");
+                assert!(mailcraft_mime_model::encryption_missing(mime), "{kind:?}: what every path that sends refuses");
+            }
+            if kind == AccountKind::Imap {
+                assert!(crate::cmd::account::sync_request(&s, a).unwrap().outbox.is_empty());
+            }
+        }
+    }
+}

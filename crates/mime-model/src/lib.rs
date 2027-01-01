@@ -341,8 +341,8 @@ pub fn encryption_missing(message: &Message) -> bool {
                 })
         }
         // Encrypt asked for and nothing decided (a message put in the Outbox otherwise than with
-        // Send, a recipient's key gone since): it isn't sent in the clear.
-        None => message.encrypt == Some(true) && !message.draft,
+        // Send, a draft included, or a recipient's key gone since): it isn't sent in the clear.
+        None => message.encrypt == Some(true),
     }
 }
 
