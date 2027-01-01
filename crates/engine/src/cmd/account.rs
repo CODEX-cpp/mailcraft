@@ -3940,7 +3940,7 @@ fn same_mail(a: &Message, b: &Message) -> bool {
 }
 
 /// Whether the files of two messages are the same: the same bytes, in any order, and the same names
-/// too when `named`. (Of one that isn't in memory, the name it is kept by is of its bytes.)
+/// too when `named`, each shown in the same place of the text (its `Content-ID`). (Of one that isn't in memory, the name it is kept by is of its bytes.)
 fn same_files(a: &Message, b: &Message, named: bool) -> bool {
     let sizes = |m: &Message| {
         let mut sizes: Vec<usize> = m.attachments.iter().map(mailcraft_model::Attachment::size).collect();
@@ -3950,16 +3950,16 @@ fn same_files(a: &Message, b: &Message, named: bool) -> bool {
     if sizes(a) != sizes(b) {
         return false;
     }
-    let name = |f: &mailcraft_model::Attachment| if named { f.name.trim().to_string() } else { String::new() };
+    let name = |f: &mailcraft_model::Attachment| if named { (f.name.trim().to_string(), f.content_id.clone()) } else { Default::default() };
     if a.attachments.iter().chain(&b.attachments).all(mailcraft_model::Attachment::is_loaded) {
         let files = |m: &Message| {
-            let mut files: Vec<(std::sync::Arc<Vec<u8>>, String)> = m.attachments.iter().map(|f| (f.data.clone(), name(f))).collect();
+            let mut files: Vec<(std::sync::Arc<Vec<u8>>, (String, String))> = m.attachments.iter().map(|f| (f.data.clone(), name(f))).collect();
             files.sort_unstable();
             files
         };
         return files(a) == files(b);
     }
-    let files = |m: &Message| -> Option<Vec<([u8; 32], String)>> {
+    let files = |m: &Message| -> Option<Vec<([u8; 32], (String, String))>> {
         let digest = |f: &mailcraft_model::Attachment| match f.kept.filter(|_| f.data.is_empty()) {
             Some(kept) => Some(kept.sha256),
             None => super::gone_folders::sha256(&f.data),

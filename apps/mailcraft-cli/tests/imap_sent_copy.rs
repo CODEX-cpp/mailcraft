@@ -2098,6 +2098,37 @@ fn of_messages_alike_in_all_but_the_names_of_their_files_none_takes_anothers_cop
     }
 }
 
+/// Two whose pictures are the same files, but each shown where the other shows the other's: a copy is
+/// of the one that shows them as it does (#2864).
+#[test]
+fn of_messages_that_show_the_same_pictures_in_another_order_each_takes_its_own_copy() {
+    for backwards in [false, true] {
+        let mut rig = Rig::new();
+        rig.imap.world().coremail = true;
+        let ids = send_named(&mut rig, &[("p.png", "red"), ("p.png", "red")]);
+        for (id, [red, blue]) in ids.iter().zip([["one", "two"], ["two", "one"]]) {
+            let m = rig.s.mailbox.message_mut(*id).unwrap();
+            m.body.html = Some("<p>Hello.</p><img src=\"cid:one\"><img src=\"cid:two\">".into());
+            let picture = |cid: &str, data: &str| mailcraft_model::Attachment {
+                content_id: cid.into(),
+                inline: true,
+                ..mailcraft_model::Attachment::new("p.png", "image/png", data.as_bytes().to_vec())
+            };
+            m.attachments = vec![picture(red, "red"), picture(blue, "blue")];
+        }
+        the_server_files(&rig, true, backwards);
+        rig.sync();
+        assert_eq!(rig.here("Alike"), 2);
+        for (id, first) in ids.iter().zip(["<one>", "<two>"]) {
+            let uid = rig.message(*id).uid;
+            let mut imap = rig.imap.world();
+            let there = imap.mailbox("Sent").messages.iter().find(|m| m.uid == uid).map(|m| String::from_utf8_lossy(&m.body).into_owned());
+            let ids = there.iter().flat_map(|raw| raw.lines()).filter_map(|line| line.strip_prefix("Content-ID: ")).collect::<Vec<_>>();
+            assert_eq!(ids.first().map(|id| id.trim()), Some(first), "{backwards} {ids:?}");
+        }
+    }
+}
+
 /// Moved on before the copy the server filed under its own Message-ID came down: it keeps both
 /// names, the server's and the one it was sent with, and its UID is that of where it is now.
 #[test]
