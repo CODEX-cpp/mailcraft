@@ -425,10 +425,9 @@ fn dial(
 ) -> Result<TcpStream, NetError> {
     let failed = |reason: Text| NetError::Connect { host: host.to_string(), reason };
     let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(said!("the name couldn't be looked up")))?.collect();
-    let addresses = allowed(found, loopback_only, reach, || {
-        nat64_answer(connect.min(left()), || crate::pictures::system_addresses(crate::nat64::DISCOVERY_NAME, 0))
-    })
-    .map_err(failed)?;
+    let addresses =
+        allowed(found, loopback_only, reach, || nat64_answer(connect, left, || crate::pictures::system_addresses(crate::nat64::DISCOVERY_NAME, 0)))
+            .map_err(failed)?;
     let tcp = connect_first(&addresses, connect, left).map_err(failed)?;
     // No time at all would mean "wait for ever".
     let io = Some(io.max(Duration::from_millis(1)));
@@ -470,9 +469,9 @@ fn allowed(mut found: Vec<SocketAddr>, loopback_only: bool, reach: Reach, nat64:
 }
 
 /// The addresses `look` finds for [`crate::nat64::DISCOVERY_NAME`]; none when there are none, or when it
-/// doesn't say within `patience` (a few seconds of it at most).
-fn nat64_answer(patience: Duration, look: impl FnOnce() -> Vec<SocketAddr> + Send + 'static) -> Vec<SocketAddr> {
-    let patience = patience.min(crate::pictures::NAT64_PATIENCE);
+/// doesn't say within `connect` and what is `left` of the caller's time (a few seconds of it at most).
+fn nat64_answer(connect: Duration, left: &dyn Fn() -> Duration, look: impl FnOnce() -> Vec<SocketAddr> + Send + 'static) -> Vec<SocketAddr> {
+    let patience = connect.min(left()).min(crate::pictures::NAT64_PATIENCE);
     crate::pictures::within(patience, &crate::pictures::Cancel::new(), look).unwrap_or_default()
 }
 

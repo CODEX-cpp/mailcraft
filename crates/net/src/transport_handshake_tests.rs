@@ -95,14 +95,18 @@ fn an_address_under_the_networks_own_nat64_prefix_is_judged_by_the_ipv4_one_it_c
 #[test]
 fn asking_for_the_nat64_prefixes_ends_with_the_time_there_is() {
     let found = || vec!["192.0.0.170:0".parse::<SocketAddr>().unwrap()];
-    assert_eq!(nat64_answer(Duration::from_secs(60), found), found());
-    let (hold, held) = std::sync::mpsc::channel::<()>();
-    let started = Instant::now();
-    let silent = move || {
-        let _ = held.recv_timeout(Duration::from_secs(30));
-        found()
-    };
-    assert!(nat64_answer(Duration::from_millis(50), silent).is_empty());
-    assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
-    drop(hold);
+    assert_eq!(nat64_answer(Duration::from_secs(60), &|| Duration::MAX, found), found());
+    let (long, short) = (Duration::from_secs(60), Duration::from_millis(50));
+    // (What connecting may take, and what is left of the caller's time.)
+    for (connect, left) in [(short, long), (long, short)] {
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let silent = move || {
+            let _ = held.recv_timeout(Duration::from_secs(30));
+            found()
+        };
+        let started = Instant::now();
+        assert!(nat64_answer(connect, &|| left, silent).is_empty());
+        assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+        drop(hold);
+    }
 }
