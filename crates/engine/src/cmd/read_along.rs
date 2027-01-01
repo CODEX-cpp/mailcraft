@@ -81,13 +81,19 @@ fn arrived_for(s: &mut Session, waiting: Waiting) -> Vec<Id> {
     if !shown || !s.prefs.mark_read_on_open || s.mailbox.message(id).is_none() {
         return Vec::new();
     }
-    // (Away in the calendar, say, it is looked at when the mail is back in view.)
-    let away = !window && s.view.module != crate::session::Module::Mail;
+    // (Away in the calendar, say, or with the list arranged otherwise for a while, it is looked at when
+    // the mail is back in view as conversations.)
+    let away = (!window && s.view.module != crate::session::Module::Mail) || !as_conversations(s);
     if away || waiting.texts.iter().all(|x| s.mailbox.message(*x).is_some_and(|m| m.unfetched)) {
         s.read_along.push(waiting);
         return Vec::new();
     }
     read_with(s, id, window)
+}
+
+/// Whether the list groups mail in conversations: only arranged by date.
+fn as_conversations(s: &Session) -> bool {
+    s.view.conversations && s.view.sort == SortBy::Date
 }
 
 /// Notes what is waited for, the oldest let go of past [`WAITING`].
@@ -105,8 +111,7 @@ fn wait(s: &mut Session, waiting: Waiting) {
 /// The unread messages of the conversation of `id` that are read with it. Notes those whose text
 /// is still to come ([`Session::read_along`]).
 fn read_with(s: &mut Session, id: Id, window: bool) -> Vec<Id> {
-    // (As the list groups it: only arranged by date.)
-    if !s.view.conversations || s.view.sort != SortBy::Date {
+    if !as_conversations(s) {
         return Vec::new();
     }
     let Some(shown) = s.mailbox.message(id) else { return Vec::new() };

@@ -550,6 +550,21 @@ fn one_opened_and_read_with_another_counts_once() {
     assert_eq!(s.folder_counts().unread(folder), 1, "the other one");
 }
 
+/// The list arranged otherwise as the text comes: read once it is in conversations again.
+#[test]
+fn it_waits_while_the_list_has_no_conversations() {
+    for open in [false, true] {
+        let (mut s, x, y) = two(|x, _| x.unfetched = true);
+        run(&mut s, "mail.select", json!({"id": y, "open": open}));
+        run(&mut s, "view.conversations", json!({"value": false}));
+        s.mailbox.message_mut(x).unwrap().unfetched = false;
+        let _ = crate::sync_driver::fetch::apply_fetch(&mut s, Default::default());
+        assert!(!read(&s, x), "{open}");
+        run(&mut s, "view.conversations", json!({"value": true}));
+        assert!(read(&s, x), "{open}");
+    }
+}
+
 /// However many are opened with no window behind them, as an agent may, few wait.
 #[test]
 fn only_so_many_wait() {

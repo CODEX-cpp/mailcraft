@@ -184,3 +184,19 @@ fn a_closed_window_no_longer_reads_with_its_message() {
         assert!(harness.state().session.reads_in_own_windows().is_empty(), "{escape}");
     }
 }
+
+/// One opened with no window behind it, as a program may, isn't taken for shown in one.
+#[test]
+fn a_message_opened_without_a_window_does_not_wait_as_in_one() {
+    let mut harness = window();
+    let app = harness.state_mut();
+    app.execute("view.conversations", json!({"value": true})).unwrap();
+    let id = app.session.rows()[0].id;
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    app.execute("mail.markUnread", json!({"ids": [id]})).unwrap();
+    app.session.mailbox.message_mut(id).unwrap().unfetched = true;
+    app.execute("mail.select", json!({"id": id, "open": true})).unwrap();
+    assert_eq!(app.session.reads_in_own_windows(), [id]);
+    harness.run_steps(2);
+    assert!(harness.state().session.reads_in_own_windows().is_empty());
+}
