@@ -2347,8 +2347,14 @@ impl Mailbox {
 
     /// An empty mailbox with one local account, its standard folders and a calendar.
     pub fn with_local_account(display_name: &str, email: &str) -> Mailbox {
+        Mailbox::with_local_account_after(display_name, email, &Mailbox::default())
+    }
+
+    /// [`Mailbox::with_local_account`] in the place of `old`, whose ids it gives to nothing of its own.
+    pub fn with_local_account_after(display_name: &str, email: &str, old: &Mailbox) -> Mailbox {
         // A new mailbox: its IMAP accounts keep the window they are given from the start (#653).
         let mut mb = Mailbox { imap_windowed: true, ..Mailbox::default() };
+        mb.ids_after(old);
         mb.add_account(Account { name: email.to_string(), email: email.to_string(), display_name: display_name.to_string(), ..Default::default() });
         mb
     }

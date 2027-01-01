@@ -742,3 +742,56 @@ fn junk_directories_never_panic() {
     block_on(plain.save_now()).unwrap();
     block_on(plain.delete_local_data()).unwrap();
 }
+
+#[test]
+fn a_number_from_before_a_removal_never_names_anything_after_it() {
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    let numbers = |core: &Core| -> Vec<u64> {
+        block_on(core.call(|s| {
+            let mb = &s.mailbox;
+            let parts = [mb.accounts.iter().map(|a| a.id).collect(), mb.folders.iter().map(|f| f.id).collect::<Vec<_>>()];
+            Ok(parts.into_iter().flatten().chain(mb.messages.keys().copied()).chain(mb.calendars.iter().map(|c| c.id)).collect())
+        }))
+        .unwrap()
+    };
+    let before = numbers(&core);
+    let highest = *before.iter().max().unwrap();
+    let was: Vec<(u64, u64)> = block_on(core.call(|s| Ok(s.mailbox.messages.values().map(|m| (m.id, m.folder)).collect()))).unwrap();
+    block_on(core.delete_local_data()).unwrap();
+    fill(&core);
+    assert!(numbers(&core).iter().all(|n| *n > highest), "{before:?} then {:?}", numbers(&core));
+    // A notification's button from before it finds nothing to act on.
+    let subjects_before = subjects(&core);
+    for (message, folder) in was {
+        assert!(!block_on(core.notice_command(message, folder, "mail.delete".into())).unwrap_or(false));
+    }
+    assert_eq!(subjects(&core), subjects_before);
+    // Kept with the mailbox: after a restart the count goes on.
+    block_on(core.save_now()).unwrap();
+    core.shutdown();
+    drop(core);
+    let core = open(&dir);
+    assert!(block_on(core.call(|s| Ok(s.mailbox.alloc_id()))).unwrap() > highest);
+}
+
+#[test]
+fn a_notification_still_queued_is_not_told_after_a_removal() {
+    use crate::{NotificationRecord, NotificationTopic};
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    drain(&core);
+    let notification = NotificationRecord {
+        key: 1,
+        topic: NotificationTopic::Mail,
+        title: "Ada Example".into(),
+        body: "The plan".into(),
+        message: None,
+        group: None,
+    };
+    core.sink().push(Event::Notification { notification });
+    block_on(core.delete_local_data()).unwrap();
+    assert!(!drain(&core).iter().any(|e| matches!(e, Event::Notification { .. })));
+}
