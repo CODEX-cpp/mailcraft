@@ -403,7 +403,7 @@ fn a_copy_that_cant_be_written_leaves_the_account_on_imap() {
     let (_, _, tx) = pending.lock().unwrap().take().unwrap();
     tx.send(Err(Text::verbatim("/home/ada/mail/copy.mailcraft: No space left on device"))).unwrap();
     h.run_steps(6);
-    assert_eq!(page(&h), None);
+    assert_eq!(page(&h), Some("refused"));
     let a = h.state().session.mailbox.account(account).unwrap();
     assert!(a.on_imap_with_microsoft());
     assert_ne!(a.graph_switch, GraphSwitch::Switching);
@@ -475,7 +475,8 @@ fn a_mailbox_that_never_rests_is_not_copied_for_ever() {
         h.run_steps(4);
     }
     assert_eq!(copies, 3);
-    assert_eq!(page(&h), None);
+    assert_eq!(page(&h), Some("refused"));
+    click(&mut h, "OK");
     let a = h.state().session.mailbox.account(account).unwrap();
     assert_eq!((a.on_imap_with_microsoft(), a.graph_switch), (true, GraphSwitch::NotAsked));
     assert_eq!(
@@ -556,7 +557,8 @@ fn a_copy_that_cant_be_written_ends_a_switch_that_waited() {
     tx.send(Err(Text::verbatim("part of the message \"Figures\" can't be read"))).unwrap();
     h.run_steps(6);
     assert!(status(&h).contains("part of the message \"Figures\" can't be read"), "{}", status(&h));
-    assert_eq!(page(&h), None);
+    assert_eq!(page(&h), Some("refused"));
+    click(&mut h, "OK");
     let a = h.state().session.mailbox.account(account).unwrap();
     assert_eq!((a.on_imap_with_microsoft(), a.graph_switch), (true, GraphSwitch::NotAsked));
     // The next Send/Receive doesn't write another; asked for by its owner, it is the first question.
@@ -788,6 +790,11 @@ fn no_send_receive_starts_while_the_copy_is_written_and_then_it_goes_on() {
             _ => drop(pending.lock().unwrap().take()),
         }
         h.run_steps(8);
+        // (Why it failed is in a message box, and a round waits for what is open to close.)
+        if end != "written" {
+            click(&mut h, "OK");
+            h.run_steps(4);
+        }
         assert!(pending.lock().unwrap().is_none(), "{end}: one copy was enough");
         assert_eq!(on_imap(&h, account), end != "written", "{end}");
         assert!(h.state().graph_switch_copy.is_none(), "{end}");
@@ -828,9 +835,11 @@ fn a_finished_copy_waits_for_a_run_that_is_under_way() {
 /// Why the copy can't be made is said in the window's language, and a message's subject isn't logged.
 #[test]
 fn why_the_copy_failed_is_said_in_the_windows_language() {
+    // (The window's language is the whole test run's.)
+    let _language = crate::i18n::RestoreLanguage::hold();
     let lines = logged();
     let (mut app, account, dir) = app("copy-said");
-    app.session.interface_language = mailcraft_i18n::Lang::German;
+    app.ui.language = "de".into();
     let pending = copying_host(&mut app);
     let mut h = window(app);
     h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switch"})).unwrap();
@@ -845,17 +854,17 @@ fn why_the_copy_failed_is_said_in_the_windows_language() {
     assert_ne!(german, why.to_string(), "it is in the catalogue");
     tx.send(Err(why.clone())).unwrap();
     h.run_steps(6);
-    assert!(status(&h).contains(&why.in_lang(crate::i18n::current())), "{}", status(&h));
+    assert!(status(&h).contains(&german), "{}", status(&h));
     assert!(lines.lock().unwrap().iter().all(|l| !l.contains("Zahlen 4711")));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A copy being written that never comes to an end, for the tests that only look at the hold.
-pub(crate) fn a_copy(app: &MailApp, account: Id) -> super::Copying {
-    // (The sender is kept for good: a dropped one ends the copy.)
+/// A copy being written, for the tests that only look at the hold: it is under way for as long as
+/// the sender is kept.
+pub(crate) fn a_copy(app: &MailApp, account: Id) -> (super::Copying, mpsc::Sender<Result<(), Text>>) {
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(tx);
-    super::Copying { account, answer: "switch".into(), path: "backup.mailcraft".into(), opening: app.session.openings(), rev: app.session.rev(), rx }
+    let (opening, rev) = (app.session.openings(), app.session.rev());
+    (super::Copying { account, answer: "switch".into(), path: "backup.mailcraft".into(), opening, rev, rx }, tx)
 }
 
 /// Every run that is asked for is answered, with what it was given to send sent, until `account` is
@@ -1085,5 +1094,116 @@ fn offline_a_switch_with_something_waiting_waits_until_mailcraft_is_online_again
     h.state_mut().session.prefs.offline = false;
     h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
     assert_eq!(until_switched(&mut h, account, &runs), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Why a switch whose copy couldn't be saved failed is in a message box, which stays until its owner
+/// closes it: the status bar cuts it and lets it go. The box waits while something is being typed or
+/// something else is open, and comes once (#3335).
+#[test]
+fn a_copy_that_failed_says_why_in_a_message_box_that_waits_its_turn() {
+    let (mut app, account, dir) = app("box-copy");
+    app.session.driver.set_auto_sync(false);
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    h.state_mut().set_dialog(None);
+    h.state_mut().execute("ui.focusSearch", json!({})).unwrap();
+    h.run_steps(4);
+    assert!(h.ctx.text_edit_focused(), "the owner is typing a search");
+    let (_, _, tx) = pending.lock().unwrap().take().unwrap();
+    tx.send(Err(Text::verbatim("/home/ada/mail/copy.mailcraft: No space left on device"))).unwrap();
+    h.run_steps(6);
+    assert!(status(&h).contains("No space left on device"), "{}", status(&h));
+    assert_eq!(page(&h), None, "over what is being typed");
+    // Something else is open by the time the typing ends.
+    h.state_mut().set_dialog(Some(crate::dialogs::Dialog::Refused { text: "Something else".into() }));
+    h.ctx.memory_mut(|m| m.stop_text_input());
+    h.run_steps(4);
+    assert!(says(&h, "Something else") && !says(&h, "No space left on device)"));
+    click(&mut h, "OK");
+    h.run_steps(4);
+    assert_eq!(page(&h), Some("refused"));
+    let said = "owner@contoso.example couldn't switch to Microsoft Graph: the copy of the mailbox couldn't be written, so nothing was changed (copy.mailcraft: No space left on device)";
+    assert!(says(&h, said));
+    // It stays, whatever the status bar says since, and once closed it is over.
+    h.state_mut().status("Another word");
+    h.run_steps(20);
+    assert!(says(&h, said));
+    click(&mut h, "OK");
+    h.run_steps(8);
+    assert_eq!(page(&h), None);
+    assert!(on_imap(&h, account));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A switch that fails at once says why in the message box too. Tried again by itself after each
+/// Send/Receive, it opens no other; asked for again by its owner, it does (#3335).
+#[test]
+fn a_switch_that_fails_at_once_opens_one_message_box() {
+    let (mut app, account, dir) = app("box-at-once");
+    app.session.driver.set_auto_sync(false);
+    // (A mailbox that isn't kept in a file has nowhere for its copy.)
+    app.session.path = None;
+    let mut h = window(app);
+    click(&mut h, "Switch");
+    h.run_steps(2);
+    assert_eq!(page(&h), Some("refused"));
+    assert!(says(&h, "couldn't switch to Microsoft Graph: save the mailbox to a file first"));
+    click(&mut h, "OK");
+    // (As it is where the switch was noted under a run.)
+    h.state_mut().session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+    for _ in 0..3 {
+        h.state_mut().graph_switch_after_sync(account, false);
+        h.state_mut().status_msg = None;
+        h.run_steps(4);
+        assert!(status(&h).contains("save the mailbox to a file first"), "it was tried again: {}", status(&h));
+        assert_eq!(page(&h), None, "box after box");
+    }
+    h.state_mut().set_dialog(Some(crate::dialogs::Dialog::GraphSwitch { account }));
+    h.state_mut().session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::NotAsked;
+    h.run_steps(2);
+    click(&mut h, "Switch");
+    h.run_steps(2);
+    assert_eq!(page(&h), Some("refused"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What an agent or a script asks for is answered to them: no message box, at once or once the copy
+/// failed, nor when it is tried again by itself (#3335).
+#[test]
+fn a_called_switch_that_fails_opens_no_message_box() {
+    for command in ["ui.switchToGraph", "account.graphSwitch"] {
+        let (mut app, account, dir) = app(&format!("box-called-{command}"));
+        app.session.driver.set_auto_sync(false);
+        app.session.path = None;
+        let mut h = window(app);
+        h.state_mut().set_dialog(None);
+        let refused = h.state_mut().execute(command, json!({"account": account, "answer": "switch"})).unwrap_err();
+        assert!(refused.contains("save the mailbox to a file first"), "{command}: {refused}");
+        h.run_steps(8);
+        assert_eq!(page(&h), None, "{command}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    let (mut app, account, dir) = app("box-called-copy");
+    app.session.driver.set_auto_sync(false);
+    let pending = copying_host(&mut app);
+    let mut h = window(app);
+    h.state_mut().set_dialog(None);
+    h.state_mut().execute("ui.switchToGraph", json!({"account": account, "answer": "switch"})).unwrap();
+    drop(pending.lock().unwrap().take());
+    h.run_steps(8);
+    assert!(status(&h).contains("stopped unexpectedly"), "{}", status(&h));
+    assert_eq!(page(&h), None);
+    // A call while the owner's own copy is written doesn't take their box away.
+    h.state_mut().set_dialog(Some(crate::dialogs::Dialog::GraphSwitch { account }));
+    h.run_steps(2);
+    click(&mut h, "Switch");
+    for command in ["ui.switchToGraph", "account.graphSwitch"] {
+        h.state_mut().execute(command, json!({"account": account, "answer": "switch"})).unwrap_err();
+    }
+    drop(pending.lock().unwrap().take());
+    h.run_steps(8);
+    assert_eq!(page(&h), Some("refused"));
     let _ = std::fs::remove_dir_all(&dir);
 }

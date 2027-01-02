@@ -169,9 +169,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
         });
     });
     if let Some(answer) = answer {
-        if let Err(e) = app.switch_to_graph(account, answer) {
-            app.status(e);
-        }
+        app.answer_by_hand(account, answer);
         // While the copy is written, the page stays to say so.
         return !copying(app, account);
     }
@@ -233,9 +231,7 @@ fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
     });
     match answer {
         Some("switchWithout") => {
-            if let Err(e) = app.switch_to_graph(account, "switchWithout") {
-                app.status(e);
-            }
+            app.answer_by_hand(account, "switchWithout");
             !copying(app, account)
         }
         Some(_) => true,
@@ -258,8 +254,8 @@ fn after_the_run(whose: &str) -> String {
 /// written is waited for, and nothing is done with it.
 pub(crate) fn refused(app: &mut MailApp, params: &Value) -> Option<String> {
     let later = params.get("answer").and_then(Value::as_str).is_some_and(|a| a.trim().eq_ignore_ascii_case("later"));
+    let account = mailcraft_engine::p::id(params, "account").or_else(|| first_on_imap(&app.session.mailbox));
     if later {
-        let account = mailcraft_engine::p::id(params, "account").or_else(|| first_on_imap(&app.session.mailbox));
         if let Some(c) = app.graph_switch_copy.as_mut().filter(|c| Some(c.account) == account) {
             c.answer = "later".into();
             if matches!(app.dialog, Some(Dialog::GraphSwitch { account }) if account == c.account) {
@@ -268,14 +264,57 @@ pub(crate) fn refused(app: &mut MailApp, params: &Value) -> Option<String> {
         }
         return None;
     }
-    match () {
+    let why = match () {
         () if app.graph_switch_copy.is_some() => Some(tl!(BEING_SAVED).to_string()),
         () if app.syncing() || app.graph_running() => Some(tl!(UNDER_A_RUN).to_string()),
         () => None,
+    };
+    if why.is_none()
+        && let Some(account) = account
+    {
+        called(app, account);
+    }
+    why
+}
+
+/// A command asks for the switch of `account`: it is told itself when that fails, without a message
+/// box. (A switch already under way is somebody else's.)
+fn called(app: &mut MailApp, account: Id) {
+    if app.graph_switch_copy.is_none() && !switch_waits(app, account) {
+        app.graph_switch_quiet.insert(account);
     }
 }
 
 impl MailApp {
+    /// The owner pressed a button of the page.
+    fn answer_by_hand(&mut self, account: Id, answer: &str) {
+        self.graph_switch_quiet.remove(&account);
+        if let Err(e) = self.switch_to_graph(account, answer) {
+            self.switch_failed(account, e);
+        }
+    }
+
+    /// `account`'s switch failed, and `said` tells why, and often what to do about it: in the status
+    /// bar, which cuts it and lets it go in seconds, and in a message box that stays
+    /// ([`MailApp::graph_switch_box`]), one until the owner asks for the switch again.
+    fn switch_failed(&mut self, account: Id, said: String) {
+        if self.graph_switch_quiet.insert(account) {
+            // (As the status bar has it: a file by its name alone.)
+            self.graph_switch_failures.push(crate::file_names::names_only(&said));
+        }
+        self.status(said);
+    }
+
+    /// Once a frame is laid out: the message box that says why a switch failed, when one is owed,
+    /// nothing else is asking the owner anything and nothing is being typed.
+    pub(crate) fn graph_switch_box(&mut self, ctx: &egui::Context) {
+        if self.graph_switch_failures.is_empty() || self.dialog.is_some() || ctx.text_edit_focused() {
+            return;
+        }
+        let text = self.graph_switch_failures.remove(0);
+        self.set_dialog(Some(Dialog::Refused { text }));
+    }
+
     fn graph_switch_busy(&self) -> bool {
         self.syncing()
             || self.graph_running()
@@ -326,7 +365,7 @@ impl MailApp {
                 self.graph_switch_outdated.insert(c.account, (c.path.clone(), copies));
                 if copies < MAX_COPIES {
                     if let Err(e) = self.switch_to_graph(c.account, &c.answer) {
-                        self.status(e);
+                        self.switch_failed(c.account, e);
                     }
                     // (A page its owner closed stays closed.)
                     if !shown && page(self) {
@@ -343,7 +382,7 @@ impl MailApp {
                 self.graph_switch_outdated.remove(&c.account);
                 self.session.graph_switch_backup = Some((c.account, c.path));
                 if let Err(e) = self.switch_now(c.account, &c.answer) {
-                    self.status(e);
+                    self.switch_failed(c.account, e);
                 }
                 self.session.graph_switch_backup = None;
             }
@@ -360,7 +399,7 @@ impl MailApp {
                 // (What the system said names the file it was about, never the folders it is in.)
                 let e = if e.is_verbatim() { Text::verbatim(crate::file_names::names_only(&e.to_string())) } else { e };
                 let why = mailcraft_engine::cmd::graph_switch::copy_failed(e).in_lang(crate::i18n::current());
-                self.status(fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &why)]));
+                self.switch_failed(c.account, fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &why)]));
             }
         }
     }
@@ -374,6 +413,8 @@ impl MailApp {
         self.graph_switch_shown.clear();
         self.graph_switch_tried.clear();
         self.graph_switch_waiting_shown.clear();
+        self.graph_switch_failures.clear();
+        self.graph_switch_quiet.clear();
         if matches!(self.dialog, Some(Dialog::GraphSwitch { .. })) {
             self.set_dialog(None);
         }
@@ -398,7 +439,7 @@ impl MailApp {
                 // (the mailbox isn't in a file) isn't tried every frame.
                 self.graph_switch_tried.insert(*account);
                 if let Err(e) = self.switch_to_graph(*account, "switch") {
-                    self.status(e);
+                    self.switch_failed(*account, e);
                 }
                 return;
             }
@@ -495,7 +536,12 @@ impl MailApp {
     /// The engine's switch for `account`, as the owner answered.
     fn switch_now(&mut self, account: Id, answer: &str) -> Result<Value, String> {
         let whose = address(self, account);
+        let quiet = self.graph_switch_quiet.contains(&account);
         let said = self.execute("account.graphSwitch", json!({"account": account, "answer": answer}));
+        // (The command is the window's own here, nobody's who called it.)
+        if !quiet {
+            self.graph_switch_quiet.remove(&account);
+        }
         let said = said.map_err(|e| {
             let why = self.refusal_said(&e);
             fmt(tl!("{account} couldn't switch to Microsoft Graph: {why}"), &[("account", &whose), ("why", &why)])
@@ -560,7 +606,10 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
             account.and_then(|account| app.ask_in(Some(Dialog::GraphSwitch { account }), "graphSwitch").map(|_| json!({"account": account})))
         }
         "ui.switchToGraph" => match (account, p.get("answer").and_then(Value::as_str)) {
-            (Ok(account), Some(answer @ ("switch" | "switchWithout" | "later"))) => app.switch_to_graph(account, answer),
+            (Ok(account), Some(answer @ ("switch" | "switchWithout" | "later"))) => {
+                called(app, account);
+                app.switch_to_graph(account, answer)
+            }
             (Ok(_), _) => Err("`answer` is switch, switchWithout or later".to_string()),
             (Err(e), _) => Err(e),
         },

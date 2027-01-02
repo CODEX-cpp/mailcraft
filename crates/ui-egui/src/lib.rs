@@ -2917,6 +2917,12 @@ pub struct MailApp {
     graph_switch_outdated: std::collections::HashMap<Id, (std::path::PathBuf, u8)>,
     /// Accounts whose waiting switch was offered "Switch without Them" in this run.
     graph_switch_waiting_shown: std::collections::HashSet<Id>,
+    /// Why switches failed, each for a message box that waits until nothing else asks the owner
+    /// anything ([`graph_switch`]).
+    graph_switch_failures: Vec<String>,
+    /// Accounts whose failed switch opens no message box: a command asked for it, or the owner had
+    /// the box and it was tried again by itself.
+    graph_switch_quiet: std::collections::HashSet<Id>,
     /// Scroll bars float over what they scroll, slim, and show only while it moves or the pointer
     /// is over it, as a Mac's do: the message list keeps no lane for its bar and has no arrows.
     /// On a Mac only; tests and screenshots turn it on anywhere.
@@ -3293,6 +3299,8 @@ impl MailApp {
             graph_switch_copy: None,
             graph_switch_outdated: Default::default(),
             graph_switch_waiting_shown: Default::default(),
+            graph_switch_failures: Vec::new(),
+            graph_switch_quiet: Default::default(),
             overlay_scroll_bars: cfg!(target_os = "macos"),
             headless_shots: false,
             driven: false,
@@ -8697,6 +8705,7 @@ impl MailApp {
         }
         self.refusal();
         self.google_not_revoked_box();
+        self.graph_switch_box(&ctx);
         let title = window_title(&self.title_stem());
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
