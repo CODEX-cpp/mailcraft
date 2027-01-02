@@ -1395,6 +1395,12 @@ pub struct Words {
     /// An account or mail went while the background was reading: its words are taken off the disk
     /// again once it is done.
     owes_compacting: bool,
+    /// The background was set to work since the last step that found it done.
+    built: bool,
+    /// Its file was written again before letting go of it ([`Words::tidies`]).
+    tidied: bool,
+    /// Nobody is held up by writing its file again ([`Words::in_the_background`]).
+    in_the_background: bool,
     /// Messages the last [`Words::in_step`] left out of the index (for the background to read).
     left: usize,
     /// The chunks of the mailbox's messages (`Messages::chunks`) whose every message the index
@@ -1423,6 +1429,8 @@ struct Shared {
     whole: std::sync::Mutex<Vec<(Id, Weak<Chunk>, usize)>>,
     /// Stop at the next index record or message.
     cancel: AtomicBool,
+    /// The file is to be written again whole at the end, without what went.
+    compact: AtomicBool,
     /// Counts the times the background finished: what was searched before may be answered
     /// otherwise now.
     finished: AtomicU64,
@@ -1497,6 +1505,7 @@ impl Words {
             building: AtomicBool::new(true),
             compared: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
+            compact: AtomicBool::new(false),
             finished: AtomicU64::new(0),
             written: std::sync::Mutex::new(Vec::new()),
         });
@@ -1510,6 +1519,9 @@ impl Words {
             accounts: Vec::new(),
             stepped: false,
             owes_compacting: false,
+            built: false,
+            tidied: false,
+            in_the_background: false,
             left: 1,
             held: ChunkFollower::default(),
             archives: Vec::new(),
@@ -1524,6 +1536,7 @@ impl Words {
         shared.done.store(0, Ordering::Relaxed);
         shared.total.store(0, Ordering::Relaxed);
         shared.building.store(true, Ordering::Relaxed);
+        self.built = true;
         let work = move || {
             let over = Over(shared);
             build(&over.0, &mailbox, of, open);
@@ -1611,6 +1624,39 @@ impl Words {
         self.shared.compared.load(Ordering::Relaxed) || !self.building()
     }
 
+    /// It was read back for a search or as the mailbox opened, or is let go of: none is held up by writing the whole
+    /// file again, and the words of mail that is gone leave the disk in the background ([`Words::tidies`]),
+    /// as it is let go of at the latest.
+    pub(crate) fn in_the_background(&mut self) {
+        self.in_the_background = true;
+    }
+
+    /// The accounts the mailbox had when the index was let go of: one removed since has its words
+    /// taken off the disk at the first step.
+    pub(crate) fn knew(&mut self, accounts: Vec<Id>) {
+        self.accounts = accounts;
+    }
+
+    /// Something was searched for: what is taken out from here on is tidied away again.
+    pub(crate) fn searched(&mut self) {
+        self.tidied = false;
+    }
+
+    /// Before it is let go of: has the background write its file again when that still holds words
+    /// taken out of it. Whether it does; once for each time it is used, so that mail deleted all the
+    /// while doesn't keep it. (What is left then, or when the program ends before, is found as the
+    /// mailbox opens: [`keeps_well`].)
+    pub(crate) fn tidies(&mut self) -> bool {
+        if self.tidied || !self.lock().as_ref().is_some_and(|index| index.dead > 0) {
+            return false;
+        }
+        self.tidied = true;
+        self.wait();
+        self.shared.compact.store(true, Ordering::Relaxed);
+        self.build(|_| Vec::new(), false);
+        true
+    }
+
     /// Whether an account of the mailbox it was last brought in step with is gone from `mb`.
     pub fn account_gone(&self, mb: &Mailbox) -> bool {
         self.accounts.iter().any(|a| mb.account(*a).is_none())
@@ -1628,7 +1674,6 @@ impl Words {
     /// itself, as it would without an index.
     pub fn in_step(&mut self, mb: &Mailbox, read: &dyn Fn(&Message, &mut ShownBudget<'_>) -> Option<String>) -> InStep {
         let gone_account = self.account_gone(mb);
-        self.accounts = mb.accounts.iter().map(|a| a.id).collect();
         let mut out = InStep::default();
         let building = self.building();
         let mut later: Vec<Arc<Message>> = Vec::new();
@@ -1639,9 +1684,13 @@ impl Words {
                 out.left = self.left;
                 return out;
             };
+            // (Not before there is an index to take a removed account's words out of.)
+            self.accounts = mb.accounts.iter().map(|a| a.id).collect();
             let first = !self.stepped;
             self.stepped = true;
-            let (mut went, mut late) = (false, false);
+            // (Nothing was looked at since the background ended.)
+            let fresh = !building && std::mem::take(&mut self.built);
+            let mut went = false;
             let mut left: Vec<(&Arc<Message>, u64)> = Vec::new();
             let archives: Vec<Id> = mb.online_archives();
             if first || archives != self.archives {
@@ -1656,9 +1705,8 @@ impl Words {
             }
             self.archives = archives;
             // What the background wrote since, as it had it: not known to be as it is now.
-            let written = std::mem::take(&mut *lock(&self.shared.written));
-            for id in &written {
-                self.held.look_again(*id);
+            for id in std::mem::take(&mut *lock(&self.shared.written)) {
+                self.held.look_again(id);
             }
             let step = self.held.step(&mb.messages);
             let mut held: usize = self.held.values().sum();
@@ -1688,12 +1736,6 @@ impl Words {
                 // (Gone, or of an online archive, whose words never go on the disk.)
                 let gone: Vec<Id> = index.ids().filter(|id| !mb.messages.get(id).is_some_and(|m| on_disk(mb, m))).collect();
                 went = !gone.is_empty();
-                // (Written by the background from what it was given, gone from the mailbox already.)
-                // (Asked only where nothing else has the file written whole.)
-                if went && !first && !gone_account && !building {
-                    let written: std::collections::HashSet<Id> = written.into_iter().collect();
-                    late = gone.iter().any(|id| written.contains(id));
-                }
                 out.removed += gone.len();
                 for id in gone {
                     index.remove(id);
@@ -1749,14 +1791,14 @@ impl Words {
                     }
                 }
             }
-            // Mail gone while the file was closed: its words leave the disk now, as an account
-            // removed here does, not only once enough has been taken out.
+            // Mail gone while the file was closed, or while the background read: its words leave the
+            // disk now, as an account removed here does, not only once enough has been taken out.
             // (While the background reads, it may write some of that mail again from what it was given:
             // once more then, when it is done.)
             let owed = !building && std::mem::take(&mut self.owes_compacting);
-            let now = gone_account || (first && went);
-            self.owes_compacting |= building && went && !now;
-            if now || late || owed || index.wants_compacting() {
+            let now = gone_account || ((first || fresh) && went && !self.in_the_background);
+            self.owes_compacting |= building && (gone_account || (went && !self.in_the_background));
+            if now || owed || index.wants_compacting() {
                 index.compact();
             } else {
                 index.flush();
@@ -1828,8 +1870,9 @@ fn missing_from(messages: &mailcraft_model::Messages, archives: &[Id], shared: &
 /// this version read to its end, holds no message that is gone from `messages` or lies in an online
 /// archive (`archives`), and lacks few that are in it. Neither its words nor their checksums are
 /// read. One that isn't so is to be read and brought in step at once, as it always was: what went is
-/// taken off the disk, and a build cut short goes on. (A message that changed since is no reason: a
-/// search reads it in, and what it was goes when the file is next written whole, as ever.)
+/// taken off the disk, and a build cut short goes on. So is one that still holds words only marked as
+/// taken out (the program ended before its file was written again). (A message that changed since is no
+/// reason: a search reads it in, and what it was goes as the index is let go of.)
 pub fn keeps_well(file: &Path, messages: &mailcraft_model::Messages, archives: &[Id]) -> bool {
     let Ok(f) = crate::store::open_single(file, |open| open.read(true)) else { return false };
     let Some(len) = f.metadata().ok().map(|m| m.len()).filter(|len| *len <= MAX_FILE) else { return false };
@@ -1854,8 +1897,8 @@ pub fn gone_since(before: &mailcraft_model::Messages, now: &mailcraft_model::Mes
     before.chunks().iter().any(|(key, was)| now.chunks().get(key).is_none_or(|is| !Arc::ptr_eq(was, is) && was.keys().any(|id| !is.contains_key(id))))
 }
 
-/// The messages alive in a word index of `len` bytes, with its words passed over; `None` for one
-/// cut short, or not of this version.
+/// The messages in a word index of `len` bytes, with its words passed over; `None` for one cut
+/// short, not of this version, or that still holds words taken out of it.
 fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: u64) -> Option<std::collections::HashSet<Id>> {
     use std::io::Read as _;
     let mut head = [0u8; HEADER_LEN as usize];
@@ -1910,7 +1953,7 @@ fn ids_in<R: std::io::Read + std::io::Seek>(r: &mut std::io::BufReader<R>, len: 
             return None;
         }
     }
-    Some(slots.into_iter().filter(|(_, alive)| *alive).map(|(id, _)| id).collect())
+    slots.into_iter().map(|(id, alive)| alive.then_some(id)).collect()
 }
 
 /// The index in `file`, or an empty one in its place when it can't be used.
@@ -2006,7 +2049,7 @@ fn build(shared: &Shared, mailbox: &Path, of: impl FnOnce(&Shared) -> Vec<Arc<Me
     if let Some(index) = guard.as_mut()
         && !shared.cancel.load(Ordering::Relaxed)
     {
-        if index.wants_compacting() {
+        if shared.compact.swap(false, Ordering::Relaxed) || index.wants_compacting() {
             index.compact();
         } else {
             index.finish_build();

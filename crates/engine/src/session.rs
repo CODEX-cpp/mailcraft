@@ -2234,7 +2234,7 @@ pub struct Session {
     /// The index was called back before anything was searched for ([`Session::wake_words`]): the first
     /// search after that waits for it too.
     #[cfg(not(target_arch = "wasm32"))]
-    words_woken: bool,
+    words_woken: Option<Vec<Id>>,
     /// How many times the word index was asked by a search ([`Session::searches`]).
     searches: u64,
     /// How far the look at the index left on disk is ([`Session::leave_words_on_disk`]), and the
@@ -2546,7 +2546,7 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             words_parked: None,
             #[cfg(not(target_arch = "wasm32"))]
-            words_woken: false,
+            words_woken: None,
             searches: 0,
             #[cfg(not(target_arch = "wasm32"))]
             words_check: None,
@@ -3667,7 +3667,7 @@ impl Session {
         {
             words.cancel();
             self.words_retiring = Some(words);
-            self.words_woken = false;
+            self.words_woken = None;
             self.list_cache = None;
         }
         if self.words_retiring.as_ref().is_some_and(crate::words::Words::worker_running) {
@@ -3699,13 +3699,15 @@ impl Session {
         }
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
             self.words_parked = None;
-            self.words_woken = false;
+            self.words_woken = None;
             return;
         };
         if search {
             self.searches = self.searches.wrapping_add(1);
         }
         let mut back = false;
+        // (The accounts it was let go of with: one removed since is known by them.)
+        let mut knew = self.words_woken.clone();
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
@@ -3714,14 +3716,26 @@ impl Session {
             if !search && !account_gone && *parked_path == path && self.words.is_none() {
                 return;
             }
+            knew = Some(accounts.clone()).filter(|_| *parked_path == path);
             self.words_parked = None;
             back = search;
         }
         // (Called back as the box was given the keyboard: what is typed next waits for what is left.)
-        back |= search && std::mem::take(&mut self.words_woken);
-        let mut words = self.words.take().unwrap_or_else(|| crate::words::Words::open_of(&path, &self.mailbox));
+        let called = back || self.words_woken.is_some();
+        back |= search && self.words_woken.take().is_some();
+        let mut words = self.words.take().unwrap_or_else(|| {
+            let mut words = crate::words::Words::open_of(&path, &self.mailbox);
+            words.knew(knew.unwrap_or_default());
+            words
+        });
+        if search {
+            words.searched();
+        }
         // Brought back for this search: its file is read in a fraction of a second, and without it
         // the search would read the messages themselves, for longer.
+        if called {
+            words.in_the_background();
+        }
         if back {
             words.wait_at_most(WORDS_BACK);
         }
@@ -3910,11 +3924,12 @@ impl Session {
             if self.words.as_ref().is_some_and(crate::words::Words::building) {
                 return false;
             }
-            if let Some(mut words) = self.words.take()
-                && (!words.complete() || words.account_gone(&self.mailbox))
-            {
+            // (Mail deleted since the last search takes its words off the disk now, in the background:
+            // not at the next search, which would wait for it.)
+            if let Some(mut words) = self.words.take() {
+                words.in_the_background();
                 words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
-                if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
+                if words.building() || !words.complete() || words.account_gone(&self.mailbox) || words.tidies() {
                     self.words = Some(words);
                     return false;
                 }
@@ -3989,7 +4004,7 @@ impl Session {
 
     /// The index that may not stay on disk as it is, a step further: brought in step once it was
     /// compared with the mailbox, and again once nothing reads into it any more, as the background
-    /// may have written mail deleted meanwhile. Here, not at the next list: with the window out of
+    /// may have written mail deleted meanwhile; then its file is written again without what went. Here, not at the next list: with the window out of
     /// sight none is drawn. What is still to wait for, if anything.
     #[cfg(not(target_arch = "wasm32"))]
     fn words_read_back(&mut self, reading: WordsCheck) -> Option<WordsCheck> {
@@ -4003,11 +4018,13 @@ impl Session {
             return Some(WordsCheck::Reading);
         };
         let done = !words.building();
-        let due = if done { !words.complete() } else { matches!(reading, WordsCheck::Reading) && words.compared() };
+        let due = done || (matches!(reading, WordsCheck::Reading) && words.compared());
+        // (What went is taken off the disk in the background, below.)
+        words.in_the_background();
         if due {
             words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
         }
-        let over = done && !words.building();
+        let over = done && !words.building() && !words.tidies();
         self.words = Some(words);
         if over {
             None
@@ -4028,8 +4045,8 @@ impl Session {
     /// do not rebuild the list unnecessarily.
     pub fn wake_words(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if self.words_parked.take().is_some() {
-            self.words_woken = true;
+        if let Some((_, accounts, _)) = self.words_parked.take() {
+            self.words_woken = Some(accounts);
             self.list_cache = None;
         }
     }
@@ -4037,7 +4054,7 @@ impl Session {
     /// Whether the next search waits for the index called back.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) fn words_woken(&self) -> bool {
-        self.words_woken
+        self.words_woken.is_some()
     }
 
     /// Counts the times the word index's background finished: a list searched before it did is
@@ -4051,6 +4068,12 @@ impl Session {
     }
 
     /// The word index this session keeps, if any.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn words_mut(&mut self) -> Option<&mut crate::words::Words> {
+        self.words.as_mut()
+    }
+
+    /// The same, to read.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) fn words(&self) -> Option<&crate::words::Words> {
         self.words.as_ref()
