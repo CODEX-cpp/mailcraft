@@ -680,3 +680,36 @@ fn an_invitation_whose_lines_run_on_is_not_the_signed_one() {
         assert_eq!(result(&mut s, id).1, Some(Why::NotAsItCame), "{whose}");
     }
 }
+
+/// An attached message signed as a file of no type is kept as the message it is, under its signed name
+/// alone: that name ends in .eml, and no other type, name or byte is let pass with it.
+#[test]
+fn only_a_file_signed_as_a_message_by_its_name_is_kept_as_one() {
+    let (untyped, rfc822) = ("application/octet-stream", "message/rfc822");
+    let inner = "From: Kit <kit@example.net>\r\nSubject: Rota\r\n\r\nMon: d\u{e9}j\u{e0}\r\n".as_bytes().to_vec();
+    let mut other = inner.clone();
+    other[40] ^= 1;
+    for (name, signed_as, shown, kind, data, good) in [
+        ("rota.eml", untyped, "rota.eml", rfc822, &inner, true),
+        ("rota.EML", untyped, "rota.EML", rfc822, &inner, true),
+        ("rota.bin", untyped, "rota.bin", rfc822, &inner, false),
+        ("rota.eml.exe", untyped, "rota.eml.exe", rfc822, &inner, false),
+        ("rota", untyped, "rota.eml", rfc822, &inner, false),
+        ("rota.eml", untyped, "rota.EML", rfc822, &inner, false),
+        ("rota.eml", untyped, "rota.eml", "message/global", &inner, false),
+        ("rota.eml", untyped, "rota.eml", "text/html", &inner, false),
+        ("rota.eml", "application/pdf", "rota.eml", rfc822, &inner, false),
+        ("rota.eml", "text/plain", "rota.eml", rfc822, &inner, false),
+        ("rota.eml", untyped, "rota.eml", rfc822, &other, false),
+        ("rota.eml", untyped, "rota.eml", untyped, &other, false),
+    ] {
+        let mut m = message(SignatureFormat::OpenPgp, &"AB".repeat(20), Shape::TextWithout);
+        m.attachments = vec![Attachment::new(name, signed_as, inner.clone())];
+        for (whose, (mut s, id)) in [("the owner's own", sent(&signed(m.clone()))), ("one that came", received_as_written(&m))] {
+            let file = &mut s.mailbox.message_mut(id).unwrap().attachments[0];
+            (file.name, file.mime, file.data) = (shown.into(), kind.into(), Arc::new(data.clone()));
+            let why = if good { Why::KeyNotVerified } else { Why::NotAsItCame };
+            assert_eq!(result(&mut s, id).1, Some(why), "{whose}: {name:?} {signed_as} as {shown:?} {kind}");
+        }
+    }
+}
