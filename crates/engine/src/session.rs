@@ -3716,7 +3716,7 @@ impl Session {
             if !search && !account_gone && *parked_path == path && self.words.is_none() {
                 return;
             }
-            knew = Some(accounts.clone()).filter(|_| *parked_path == path);
+            knew = (*parked_path == path).then(|| accounts.clone());
             self.words_parked = None;
             back = search;
         }
