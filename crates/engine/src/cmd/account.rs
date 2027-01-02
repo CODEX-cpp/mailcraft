@@ -2798,15 +2798,21 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
 /// What still holds of a run's answer when the account isn't the one it began with: what became of
 /// the messages of its Outbox. Only the run knows it, and without it one that went would be sent
 /// again or held. The copies the run was putting in the old server's sent mail wait for the account's
-/// own while it is an `imap` one.
-fn what_it_sent(result: SyncResult, imap: bool) -> SyncResult {
-    let (filing, signed_filing) = if imap { (result.filing, result.signed_filing) } else { Default::default() };
+/// own while it is an `imap` one. And what the old server deleted is finished: asked for again, it
+/// would be by number, which may be another message's on the server the account has now.
+fn what_it_sent(mut result: SyncResult, imap: bool) -> SyncResult {
+    if !imap {
+        (result.filing, result.signed_filing) = Default::default();
+        (result.deleted, result.originals_gone) = Default::default();
+    }
     SyncResult {
         account: result.account,
         email: result.email,
         sent: result.sent,
-        filing,
-        signed_filing,
+        filing: result.filing,
+        signed_filing: result.signed_filing,
+        deleted: result.deleted,
+        originals_gone: result.originals_gone,
         unsure: result.unsure,
         blind_sent: result.blind_sent,
         unsigned: result.unsigned,

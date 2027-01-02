@@ -3110,9 +3110,10 @@ impl Session {
 
     /// The rows last built ([`Session::rows`]) while they stand: of the list in view, as it is now
     /// (the content brought in too), and what they list only because it was selected still kept;
-    /// with whether the selection's stays are the ones they were built for.
+    /// with whether the selection's stays are the ones they were built for. A list that was short of
+    /// texts to compare stands until more of them are known.
     fn rows_standing(&self) -> Option<(Arc<Vec<Row>>, bool)> {
-        let c = self.list_cache.as_ref().filter(|c| c.key == self.list_key())?;
+        let c = self.list_cache.as_ref().filter(|c| c.key == self.list_key() && c.short.is_none_or(|then| then == self.digests_known()))?;
         let same = match (&c.stays, &self.sel.stays) {
             (Some(then), Some(now)) => Arc::ptr_eq(then, now),
             (then, now) => then.is_none() && now.is_none(),
