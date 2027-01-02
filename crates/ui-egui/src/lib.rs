@@ -8276,7 +8276,7 @@ impl MailApp {
         let now = self.session.now();
         let waited = now.saturating_sub(*self.draft_saved_at.get_or_insert(now));
         let now_due = !(0..EVERY_SECS).contains(&waited);
-        let left = Some(u64::try_from(EVERY_SECS.saturating_sub(waited)).unwrap_or(1).max(1)).filter(|_| !now_due);
+        let left = (!now_due).then(|| u64::try_from(EVERY_SECS.saturating_sub(waited)).unwrap_or(1).max(1));
         if !now_due && self.drafts_waiting.is_empty() {
             return left;
         }

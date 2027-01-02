@@ -445,6 +445,24 @@ fn a_series_seen_by_a_read_of_other_days_is_on_the_server() {
     }
 }
 
+/// Also one of more days than were read whole: those read again without it say nothing of the others.
+#[test]
+fn a_series_seen_by_a_read_of_more_days_outlasts_a_read_of_some_of_them() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+    let days = || EventsDownload { to: at(16, 0), ..whole(account, Vec::new()) };
+    let more = |events| EventsDownload { from: at(10, 0), ..whole(account, events) };
+    let series = RemoteEvent { kind: RemoteEventKind::SeriesMaster, ..on_server(UID, at(1, 9)) };
+    for read in [days(), EventsDownload { complete: false, ..more(vec![series]) }, days()] {
+        remote::apply_events(&mut s, &read).unwrap();
+    }
+    assert_eq!(said(&mut s, message)["blocked"], "calendar");
+    // Until all of its days are read whole and it isn't there.
+    remote::apply_events(&mut s, &more(Vec::new())).unwrap();
+    remote::apply_events(&mut s, &days()).unwrap();
+    assert!(said(&mut s, message)["blocked"].is_null());
+}
+
 /// What one stretch of days passed over stays that stretch's, and goes with its next read.
 #[test]
 fn a_series_that_went_from_the_server_holds_nothing_back() {
