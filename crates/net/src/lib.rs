@@ -63,6 +63,10 @@ mod kept;
 #[cfg(not(target_arch = "wasm32"))]
 mod kinds;
 #[cfg(not(target_arch = "wasm32"))]
+mod nat64;
+#[cfg(test)]
+mod nat64_tests;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod oauth;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod pictures;
@@ -192,7 +196,7 @@ mod native {
         /// ([`https`](crate::https)): what setup shows is in it. It holds nothing of the
         /// certificate in its text.
         Certificate(Box<CertificateProblem>),
-        /// The server offers only older encryption (CBC suites, no forward secrecy), which MailCraft
+        /// The server offers only older encryption (AES with CBC, or with RSA or DHE key exchange), which MailCraft
         /// doesn't use by itself but the system's TLS can speak: the owner may agree to it for this
         /// account ([`https::OlderEncryption`](crate::https::OlderEncryption)), whose requests
         /// alone it then goes with. Only on Windows, and only where the owner could be asked.
@@ -237,7 +241,7 @@ mod native {
                 NetError::Forbidden(text) | NetError::Busy { text, .. } => Text::verbatim(text.clone()),
                 NetError::Certificate(problem) => Text::verbatim(problem.to_string()),
                 NetError::OlderEncryption { host } => {
-                    said!("{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it", host)
+                    said!("{host} offers only older encryption that MailCraft doesn't use unless you agree to it", host)
                 }
                 NetError::SharedRefused(refusal) => Text::verbatim(refusal.said()),
             }

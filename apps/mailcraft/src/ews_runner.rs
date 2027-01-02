@@ -910,12 +910,13 @@ impl Transport {
                 *self.stopped_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(*problem);
                 TransportError::Tls
             }
+            // (The reason is kept, of this one and of the next: a server with no suite in common is
+            // worth saying in its own words, #977.)
             NetError::OlderEncryption { .. } => {
                 self.older_offered.store(true, Ordering::Relaxed);
+                *self.tls_stopped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(error.to_string());
                 TransportError::Tls
             }
-            // (The reason is kept: it may be a server with no suite in common, which is worth
-            // saying in its own words, #977.)
             NetError::Tls { reason, .. } => {
                 *self.tls_stopped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(reason.to_string());
                 TransportError::Tls

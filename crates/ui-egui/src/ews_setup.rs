@@ -35,7 +35,7 @@ pub struct EwsSetupJob {
     /// The SHA-256 fingerprint of the one certificate the owner has just agreed to trust for this
     /// account although the system doesn't; empty for none.
     pub trusted: String,
-    /// The owner has just agreed to the older encryption (CBC suites) the server offers alone, for
+    /// The owner has just agreed to the older encryption the server offers alone, for
     /// this account ([`EwsSetupEnd::OlderEncryption`]).
     pub older_encryption: bool,
     /// Only look at the certificate the server at `url` shows: nothing is signed in, so no
@@ -190,7 +190,7 @@ pub enum EwsSetupEnd {
     Certificate(EwsCertificate),
     /// A job that only looked at the certificate: nothing needs the owner's say now.
     CertificateFine,
-    /// The server offers only older, weaker encryption (CBC suites) that MailCraft doesn't use
+    /// The server offers only older, weaker encryption that MailCraft doesn't use
     /// unless the owner agrees, for this account.
     OlderEncryption(EwsOlderEncryption),
     /// It didn't work, and why.

@@ -58,7 +58,7 @@ pub struct Request<'a> {
     pub older_encryption: OlderEncryption,
 }
 
-/// Whether a connection may use the older encryption (CBC suites, no forward secrecy) that a
+/// Whether a connection may use the older encryption (AES with CBC, or with RSA or DHE key exchange) that a
 /// server may offer alone and MailCraft's own TLS leaves out (#1881). It is the answer of one
 /// account's owner, and goes with that account's requests and connections alone: never with
 /// another account's, nor with anything else that reaches the same server.

@@ -367,7 +367,11 @@ fn older_encryption_is_named_in_the_question_and_in_the_list() {
     let id = s.run("account.add", &new(false)).unwrap()["id"].as_u64().unwrap();
     let edit = |older: bool| json!({"id": id, "ews": {"olderEncryption": older}});
     let asked = crate::agent::describe(&s, "account.edit", &edit(true));
-    assert!(asked.contains("its servers change from") && asked.ends_with("(TLS 1.2 with CBC suites)"), "{asked}");
+    assert!(
+        asked.contains("its servers change from")
+            && asked.contains("(TLS 1.2 with AES suites that MailCraft otherwise leaves out, CBC ones among them)"),
+        "{asked}"
+    );
     let listed = |s: &mut Session| {
         let list = s.run("account.list", &json!({})).unwrap();
         let accounts = list.as_array().or_else(|| list["accounts"].as_array()).unwrap();
@@ -377,5 +381,5 @@ fn older_encryption_is_named_in_the_question_and_in_the_list() {
     s.run("account.edit", &edit(true)).unwrap();
     assert_eq!(listed(&mut s), json!(true));
     let back = crate::agent::describe(&s, "account.edit", &edit(false));
-    assert!(back.contains(&format!("{named} (TLS 1.2 with CBC suites) to ")), "{back}");
+    assert!(back.contains(&format!("{named} (TLS 1.2 with AES suites that MailCraft otherwise leaves out, CBC ones among them) to ")), "{back}");
 }

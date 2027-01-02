@@ -285,6 +285,17 @@ fn a_secure_connection_with_no_suite_in_common_is_told_in_the_transport_s_own_wo
     assert_eq!(fetched.errors, vec![format!("Couldn't download the messages from the server: {CBC}")]);
 }
 
+/// #2934 review: a server that offers only older encryption, which the owner may still agree to, is
+/// told in those words too, and not as a secure connection that failed.
+#[test]
+fn older_encryption_not_agreed_to_is_told_in_its_own_words() {
+    let transport = Transport::new("", false);
+    assert_eq!(transport.judged(NetError::OlderEncryption { host: "mail.example.org".into() }), TransportError::Tls);
+    assert!(transport.older_encryption(), "the owner may be asked");
+    let piece = settled(EwsMailResult { whole: false, ..last() }, None, transport.tls_problem().as_deref(), None);
+    assert_eq!(piece.errors, ["mail.example.org offers only older encryption that MailCraft doesn't use unless you agree to it"]);
+}
+
 /// A request the run can do without (a signature, the look for an archive) may fail its handshake
 /// while all the rest is read: the run is as good as it was, or mail removed on the server would
 /// not be looked for.

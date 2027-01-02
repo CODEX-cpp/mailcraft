@@ -603,9 +603,17 @@ impl AccountSetup {
                 (self.exchange.older_ask, self.exchange.ticked) = (None, false);
                 self.go(Page::ExchangeCertificate);
             }
-            // Only the wizard that adds an account asks: a look at a saved account's certificate can't.
+            // Only the wizard that adds an account asks: a look at a saved account's certificate says
+            // where it is allowed, and the account's settings offer it from now on.
             EwsSetupEnd::OlderEncryption(_) if self.exchange.review != 0 => {
-                self.exchange_finished(app, EwsSetupEnd::Failed(EwsSetupFailure::SecureConnection));
+                app.ews_older_offered.insert(self.exchange.review);
+                self.error = format!(
+                    "{} {}",
+                    tl!("The server offers only older encryption, which this account doesn't use."),
+                    tl!("You can allow it in this account's settings.")
+                );
+                self.exchange.certificate = None;
+                self.go_review_failed();
             }
             EwsSetupEnd::OlderEncryption(asked) => {
                 (self.exchange.older_ask, self.exchange.certificate, self.exchange.ticked) = (Some(asked), None, false);
@@ -963,7 +971,7 @@ impl AccountSetup {
                 ui,
                 &fmt(
                     tl!(
-                        "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+                        "The server at {host} seems to offer only older encryption. MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
                     ),
                     &[("host", &host)],
                 ),

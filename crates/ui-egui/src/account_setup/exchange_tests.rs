@@ -534,6 +534,32 @@ fn a_look_at_a_saved_accounts_certificate_goes_with_what_its_owner_said_of_older
     }
 }
 
+/// #2934 review: a look at a saved account's certificate that meets a server with only older
+/// encryption says where that is allowed, not to type an address nobody can change there; and the
+/// account's settings offer it then.
+#[test]
+fn a_look_at_a_certificate_that_meets_older_encryption_says_where_it_is_allowed() {
+    let mut a = app();
+    let host = Host::default();
+    host.install(&mut a);
+    let server = mailcraft_model::EwsServer { url: URL.into(), ..Default::default() };
+    let id = a.session.mailbox.add_account(Account { email: ME.into(), kind: AccountKind::Exchange, ews: Some(server), ..Default::default() });
+    a.ews_certificate.insert(id, "cd".repeat(32));
+    a.execute("ui.dialog", json!({"name": "account", "id": id, "page": "certificate"})).unwrap();
+    let mut h = window(a);
+    host.end(EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: URL.into(), cloud_archive: false }));
+    h.run_steps(5);
+    assert_eq!(page(&h), Some(Page::ExchangeCertificate));
+    assert!(
+        says(&h, "offers only older encryption") && says(&h, "You can allow it in this account's settings") && !says(&h, "Type the server's address")
+    );
+    assert!(!says(&h, "Use older encryption for this server?"), "nobody is asked here");
+    click(&mut h, "Close");
+    h.state_mut().execute("ui.dialog", json!({"name": "account", "id": id})).unwrap();
+    h.run_steps(5);
+    assert!(h.query_by_role_and_label(Role::Button, "Allow older encryption").is_some());
+}
+
 #[test]
 fn going_back_from_the_certificate_trusts_nothing() {
     let mut a = app();

@@ -15,8 +15,10 @@ fn an_answer_refused_for_its_weight_says_so_when_adding_an_account() {
 
 #[test]
 fn a_search_host_that_offers_only_older_encryption_is_a_secure_connection_that_failed() {
-    // Taken as no server at all, the lowest reason, it lost to any other host's answer (the
-    // domain's own web site saying 404), and setup ended with "no automatic setup" (#1881).
-    let older = NetError::OlderEncryption { host: "autodiscover.example.org".into() };
-    assert_eq!(transport_failure(older), TransportError::Tls);
+    // What the search hears of such a server, as it asks for no older encryption (`older_kinds_tests`
+    // holds it to that), and what it would hear if it did: the same. As no server at all, the lowest
+    // reason, it would lose to any other host's answer (#1881).
+    let host = || "autodiscover.example.org".to_owned();
+    assert_eq!(transport_failure(NetError::Tls { host: host(), reason: "no suite in common".into() }), TransportError::Tls);
+    assert_eq!(transport_failure(NetError::OlderEncryption { host: host() }), TransportError::Tls);
 }

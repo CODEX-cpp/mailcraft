@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Windows' own TLS (Schannel), for the server of an account whose owner agreed to the older
-//! encryption (CBC suites, no forward secrecy) it offers alone (#1881): the system still speaks
+//! encryption (AES with CBC, or with RSA or DHE key exchange) it offers alone (#1881): the system still speaks
 //! what rustls leaves out. Nothing else is different. The certificate gets the very check a
 //! rustls connection gives it (the system's trust, or the one certificate the owner chose for the
 //! account), so a refused one is the same question for the owner; and the handshake gets the very

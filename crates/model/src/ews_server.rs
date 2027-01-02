@@ -28,7 +28,7 @@ pub struct EwsServer {
     /// errors" switch: any other certificate is refused.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub trusted: String,
-    /// The owner agreed to the older encryption (CBC suites, no forward secrecy) that this
+    /// The owner agreed to the older encryption (AES with CBC, or with RSA or DHE key exchange) that this
     /// server offers alone, when MailCraft's own TLS found none in common with it. Off unless
     /// the owner said yes for this account; a host that has the system's TLS to speak it (Windows)
     /// then connects that way, and the certificate is still checked.

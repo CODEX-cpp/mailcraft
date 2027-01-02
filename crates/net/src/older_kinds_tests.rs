@@ -115,7 +115,16 @@ fn every_kind_of_connection_is_listed_with_whether_it_may_use_older_encryption()
         // The words that hand an owner's yes on.
         let hands_on = text.contains("OlderEncryption::of(") || text.contains("OlderEncryption::Agreed");
         match yes {
-            TheAccounts => assert!(hands_on, "{path}: {kind}"),
+            TheAccounts => {
+                assert!(hands_on, "{path}: {kind}");
+                // Each connection in it carries the account's answer, save the Autodiscover search.
+                let never = text.matches("OlderEncryption::Never").count() + text.matches("OlderEncryption::default").count();
+                assert_eq!(never, usize::from(*path == "apps/mailcraft/src/ews_setup.rs"), "{path}: a connection without the account's answer");
+                for opened in text.split("Connection::open(").skip(1) {
+                    let handed = opened.split(".map_err").next().unwrap_or_default();
+                    assert!(handed.contains("older_encryption"), "{path}: Connection::open({handed}");
+                }
+            }
             Never => {
                 assert!(!hands_on, "{path}: {kind} may not use older encryption");
                 // One that must say something says no.

@@ -52,7 +52,7 @@ pub(crate) enum Probed {
     Works(&'static str),
     /// The system doesn't trust the certificate: nothing was sent.
     Certificate(CertificateProblem),
-    /// The server offers only older encryption (CBC suites): the owner is asked whether to use it.
+    /// The server offers only older encryption: the owner is asked whether to use it.
     OlderEncryption,
     /// It did not work.
     Failed(EwsSetupFailure),
@@ -82,7 +82,8 @@ pub(crate) struct Real;
 fn transport_failure(error: NetError) -> TransportError {
     match error {
         // A server that offers only older encryption is a secure connection that couldn't be set
-        // up, not one that isn't there: the search keeps the more telling reason (#1881).
+        // up, not one that isn't there. (The search asks for none, so it hears `Tls` of such a
+        // server: this keeps the two the same, should that change, #1881.)
         NetError::Certificate(_) | NetError::Tls { .. } | NetError::OlderEncryption { .. } => TransportError::Tls,
         NetError::Connect { .. } => TransportError::Unreachable,
         error if mailcraft_net::https::is_too_long(&error) => TransportError::BodyTooLarge,
