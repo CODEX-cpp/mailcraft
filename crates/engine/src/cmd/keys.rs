@@ -179,7 +179,7 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
     }
     let now = s.now();
     let found = read_keys(&bytes, now)?;
-    let by_owner = s.agent.is_none() && !s.driven;
+    let by_owner = s.agent.is_none() && s.by_owner != Some(false);
     let mut imported = Vec::new();
     for Keep { address, key } in to_keep(s, only.as_deref(), found, by_owner) {
         let format = key.format;

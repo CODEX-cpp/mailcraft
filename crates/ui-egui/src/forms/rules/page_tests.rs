@@ -894,3 +894,47 @@ fn run_rules_now_runs_the_chosen_accounts_rules_over_that_accounts_mail() {
     h.run_steps(3);
     assert!(read(&h, archived) && !read(&h, in_a));
 }
+
+/// Rules that came with a mailbox file and are off run over the mail already here by the owner's hand
+/// alone: a click the control channel sends on the window's own buttons runs none.
+#[test]
+fn an_injected_click_runs_no_rule_of_a_mailbox_file() {
+    fn click(h: &mut Harness<'_, MailApp>, label: &str, injected: bool) {
+        h.run_steps(6);
+        if !injected {
+            h.get_by_label(label).click();
+            return h.run_steps(3);
+        }
+        let at = h.get_by_label(label).rect().center();
+        let (req, _reply) = crate::ControlRequest::new("ui.click", json!({"x": at.x, "y": at.y}));
+        let ctx = h.ctx.clone();
+        let _ = crate::control::handle(h.state_mut(), &ctx, &req);
+        for _ in 0..8 {
+            let mut raw = std::mem::take(h.input_mut());
+            h.state_mut().raw_input_hook(&mut raw);
+            *h.input_mut() = raw;
+            h.step();
+        }
+    }
+    let mut h = window(&["Alpha"]);
+    let s = &mut h.state_mut().session;
+    let account = s.mailbox.accounts[0].id;
+    let folder = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    s.view.folder = folder;
+    let id = s.mailbox.add_message(mailcraft_model::Message { folder, account, subject: "x".into(), ..Default::default() }).unwrap();
+    s.mailbox.from_file.rules_off = true;
+    s.mailbox_changed();
+    for injected in [true, false] {
+        for menu in [false, true] {
+            h.state_mut().session.mailbox.message_mut(id).unwrap().read = false;
+            h.state_mut().session.mailbox_changed();
+            if menu {
+                click(&mut h, "More for the rule Alpha", injected);
+            }
+            click(&mut h, if menu { "Run Rule Now" } else { "Run Rules Now" }, injected);
+            let app = h.state();
+            assert_eq!(app.session.mailbox.message(id).unwrap().read, !injected, "menu {menu}, injected {injected}: {:?}", app.status_msg);
+            assert_eq!(h.query_by_label("Only you can let this go, by hand in the window").is_some(), injected, "menu {menu}");
+        }
+    }
+}

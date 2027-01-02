@@ -128,7 +128,8 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
                 crate::store::unlock_with(std::path::Path::new(path), keys).map_err(fail)?;
             }
             let file = std::path::Path::new(path);
-            let opened = if s.is_some() { crate::store::open(file) } else { crate::store::open_to_look(file) }.map_err(fail)?;
+            let mut opened = if s.is_some() { crate::store::open(file) } else { crate::store::open_to_look(file) }.map_err(fail)?;
+            opened.hold(file);
             let left = Left {
                 unavailable: opened.unavailable,
                 lost_saves: opened.lost_saves,
@@ -145,7 +146,9 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
         Some(_) => return Err(failed!("{name} isn't a mailbox; bring it in with File › Import", name)),
         None => return Err(failed!("{name} isn't a MailCraft mailbox", name)),
     }
-    Ok((crate::io::read_mailbox(&bytes).map_err(fail)?, Left::default()))
+    let mut mailbox = crate::io::read_mailbox(&bytes).map_err(fail)?;
+    super::from_file::hold(&mut mailbox, Default::default());
+    Ok((mailbox, Left::default()))
 }
 
 /// What a mailbox file would connect to, for the question put to the owner when an agent asks to

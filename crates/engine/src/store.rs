@@ -90,6 +90,8 @@ pub mod convert;
 mod export;
 #[path = "store_index.rs"]
 mod index;
+#[path = "store_own.rs"]
+pub mod own;
 #[path = "store_pack.rs"]
 mod pack;
 #[path = "store_seal.rs"]
@@ -1763,10 +1765,12 @@ struct Disk {
     /// The file's bytes still hold messages that are in the mailbox no more: a save that appends
     /// says that they went, and leaves what they were to be read until the file is written whole.
     taken_out: bool,
+    /// What its saves come to ([`own`]).
+    trail: index::Trail,
 }
 
 impl Disk {
-    fn new(rest: (Fp, u64)) -> Disk {
+    fn new(rest: (Fp, u64), trail: index::Trail) -> Disk {
         Disk {
             messages: BTreeMap::new(),
             contacts: BTreeMap::new(),
@@ -1779,6 +1783,7 @@ impl Disk {
             old: false,
             chain: None,
             taken_out: false,
+            trail,
         }
     }
 
@@ -3074,9 +3079,21 @@ pub struct Opened {
     /// The content files left on disk are still to be looked for ([`check_parts`]): bodies and
     /// attachments missing among them aren't in `unavailable` ([`open_for_window`]).
     pub unchecked: bool,
+    /// Whether the file is as this installation last saved it ([`own`]). Otherwise what it has waiting
+    /// isn't to be done by itself, and whoever opens it holds it ([`Opened::hold`]).
+    pub word: own::Word,
 }
 
 impl Opened {
+    /// Holds what the file opened at `path` has waiting, unless it is as this installation left it.
+    pub fn hold(&mut self, path: &Path) -> crate::cmd::from_file::Came {
+        if self.word == own::Word::Own {
+            return Default::default();
+        }
+        let known = own::known(path, &self.word, &self.mailbox);
+        crate::cmd::from_file::hold(&mut self.mailbox, known)
+    }
+
     /// What the owner is to be told about the opening, when something of the file couldn't be
     /// read: for the host to show (a status line, the CLI's output), not only to log.
     pub fn notice(&self) -> Option<String> {
@@ -3217,16 +3234,49 @@ pub fn open_with(path: &Path, progress: &OpenProgress) -> Result<Opened, String>
 /// A file in an older format (HS) is written in this one at once, the old one kept beside it
 /// (`store_before`): its header blocks were put beside it as it was read, and a window that is
 /// opened and closed without a change would otherwise put them there again at every opening.
+///
+/// Nobody asks whose word the file is: for one known to be the owner's ([`open_first`]).
 pub fn open_for_window(path: &Path, progress: &OpenProgress) -> Result<Opened, String> {
+    open_held(path, progress, |_| {})
+}
+
+/// [`open_for_window`], for the mailbox a window starts with: what a file this installation didn't
+/// write last has waiting is held ([`Opened::hold`]) before anything is written; and the file is
+/// written at once, so that its owner is asked about it once. `updated`: it is the installation's
+/// own, which a version that noted nothing wrote last ([`own::first_start`]).
+pub fn open_first(path: &Path, progress: &OpenProgress, updated: bool) -> Result<Opened, String> {
+    open_held(path, progress, |opened| {
+        // (Also an earlier state of it is, where a note says so.)
+        if updated && opened.word == own::Word::Other {
+            crate::cmd::from_file::hold(&mut opened.mailbox, crate::cmd::from_file::Known::UPDATED);
+        } else {
+            opened.hold(path);
+        }
+    })
+}
+
+fn open_held(path: &Path, progress: &OpenProgress, hold: impl FnOnce(&mut Opened)) -> Result<Opened, String> {
     // (One that can't be read now doesn't open either.)
     let old = matches!(crate::store_before::format_on_disk(path), Ok(Some(f)) if f < INDEX_VERSION);
-    let opened = open_as(path, progress, Launch { checks_later: true, rows: Some(OPENING_ROWS) })?;
-    if old && let Err(e) = save(path, &opened.mailbox) {
-        log::warn!("{}: couldn't be written in this version's format yet ({e}); it opens as it is", path.display());
+    let mut opened = open_as(path, progress, Launch { checks_later: true, rows: Some(OPENING_ROWS) })?;
+    hold(&mut opened);
+    // (One with damage in it is written when something changes, as ever.)
+    let whole = opened.unfinished == 0 && opened.lost_saves == 0 && opened.lost_records == 0;
+    if (old || (own::kept() && opened.word != own::Word::Own && whole))
+        && let Err(e) = save_anew(path, &opened.mailbox)
+    {
+        log::warn!("{}: couldn't be written by this version yet ({e}); it opens as it is", path.display());
     }
     // (What a change of its encryption, cut short, left beside it is told, and stays.)
     convert::look_beside(path);
     Ok(opened)
+}
+
+/// [`save`], though the file says all of `mailbox` already: that it is this installation's word is
+/// noted then ([`own`]).
+fn save_anew(path: &Path, mailbox: &Mailbox) -> Result<Saved, String> {
+    lock(&shared(path).state).loaded = None;
+    save(path, mailbox)
 }
 
 /// How a mailbox file is opened: as it always was ([`Launch::default`]), or for a window that
@@ -3489,6 +3539,8 @@ fn open_locked(st: &mut State, path: &Path, file: &Path, progress: &OpenProgress
         bytes: len,
         repaired: fixed.len(),
         unchecked: false,
+        // (An earlier version's form, or a copy made to be carried.)
+        word: own::Word::Other,
     };
     Ok((opened, true))
 }
@@ -3701,7 +3753,8 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
     // What the file says, item by item. Each is the item in memory, unless the repair changed
     // something: then which is isn't known, each is worked out again at the next save, and what
     // was fixed is written.
-    let mut disk = Disk::new(rest_fp);
+    let word = own::word(file, &replayed.trail);
+    let mut disk = Disk::new(rest_fp, replayed.trail);
     (disk.len, disk.tail, disk.old, disk.chain) = (replayed.good_len, replayed.tail, old, replayed.chain);
     disk.taken_out = replayed.taken_out;
     let trusted = fixed.is_empty();
@@ -3749,6 +3802,7 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
         bytes: len,
         repaired: fixed.len(),
         unchecked: st.unchecked.is_some(),
+        word,
     })
 }
 
@@ -5343,6 +5397,8 @@ struct Delta<'m> {
     group: Vec<u8>,
     /// What the save after this one follows, in an encrypted mailbox's file.
     chain: Option<seal::Chain>,
+    /// What the file's saves come to with this one.
+    trail: index::Trail,
     records: u32,
     /// Content to write first.
     wanted: HashMap<Ref, &'m [u8]>,
@@ -5389,7 +5445,7 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
     if vault.is_some() != d.chain.is_some() {
         return Err(SEALED_ELSEWHERE.into());
     }
-    let (mut group, chain) = index::Log::appended(Vec::new(), vault.as_deref().zip(d.chain.as_ref())).map_err(io_error)?;
+    let (mut group, chain) = index::Log::appended(Vec::new(), &d.trail, vault.as_deref().zip(d.chain.as_ref())).map_err(io_error)?;
     let mut records = 0u32;
     let (mut wanted, mut messages, mut relink) = (HashMap::new(), Vec::new(), Vec::new());
     let gone = walk(&mailbox.messages, &d.messages, |id, m, was| {
@@ -5440,7 +5496,7 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
     if records > 0 {
         index::commit(&mut group, records).map_err(io_error)?;
     }
-    Ok(Delta { group: group.out, chain, records, wanted, messages, relink, gone, contacts, events, tasks, rest })
+    Ok(Delta { group: group.out, chain, trail: group.trail, records, wanted, messages, relink, gone, contacts, events, tasks, rest })
 }
 
 /// [`delta`] for the contacts, events or tasks.
@@ -5794,12 +5850,14 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
     }
     let group = std::mem::take(&mut delta.group);
     let records = delta.records;
-    let chain = delta.chain.take();
+    let (chain, trail) = (delta.chain.take(), delta.trail.clone());
     apply(&mut d, st, delta);
     if records > 0 {
-        d.chain = chain;
+        (d.chain, d.trail) = (chain, trail);
     }
+    own::note(path, &d.trail, Some(mailbox));
     if records == 0 {
+        own::written(path, &d.trail);
         st.disk = Some(d);
         saved.unchanged = saved.blobs == 0;
         return without_the_removed(st, path, mailbox, held, progress, saved);
@@ -5848,6 +5906,7 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
         sum
     });
     st.stamp = Stamp::of(path, d.len, sum);
+    own::written(path, &d.trail);
     st.disk = Some(d);
     // (A header block moves into a pack only at a whole rewrite: nothing to remove here.)
     let _ = writer.done();
@@ -6055,7 +6114,7 @@ fn compact_with(
     let ground = Ground::of(path, path, &dir);
     let (mut out, chain) = index::Log::whole(Summed::new(AtomicFile::create(path).map_err(io_error)?), vault.as_deref()).map_err(io_error)?;
     let (rest_size, rest_fp) = index::rest(&mut out, &rest).map_err(io_error)?;
-    let mut d = Disk::new((rest_fp, rest_size));
+    let mut d = Disk::new((rest_fp, rest_size), out.trail.clone());
     d.chain = chain;
     drop(rest);
     let mut live = HashMap::new();
@@ -6083,6 +6142,7 @@ fn compact_with(
     compact_items(&mailbox.events, Coll::Event, &mut out, &mut d.events, &mut d.live, &mut records)?;
     compact_items(&mailbox.tasks, Coll::Task, &mut out, &mut d.tasks, &mut d.live, &mut records)?;
     let commit = index::commit(&mut out, records).map_err(io_error)?;
+    d.trail = out.trail;
     let header = if vault.is_some() { seal::HEADER_LEN } else { index::HEADER_LEN };
     d.len = header.saturating_add(d.live).saturating_add(commit);
     // Never write a file a later open would refuse (the temporary file goes, the old one stays).
@@ -6135,7 +6195,9 @@ fn compact_with(
     if st.stamp.as_mut().is_some_and(|s| !s.ours(path)) {
         return Err("the mailbox file changed while it was being saved".into());
     }
+    own::note(path, &d.trail, Some(mailbox));
     inner.commit().map_err(io_error)?;
+    own::written(path, &d.trail);
     #[cfg(test)]
     at_step("renamed")?;
     let (given_up, moved) = pack.done();

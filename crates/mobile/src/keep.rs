@@ -132,6 +132,8 @@ impl Keep {
             self.sink.push(Event::StorageNotice { notice: StorageNotice::NotKept, detail: String::new() });
             return self.fresh();
         }
+        // (Not looked at is whose word it is, `Opened::word`: the file is in the app's own private place,
+        // where nothing opens another, and no screen here could ask about what would be held. In docs/gaps.md.)
         let opened = catch_unwind(AssertUnwindSafe(|| mailcraft_engine::store::open(&self.path)))
             .unwrap_or_else(|_| Err("the file crashed the reader".to_string()));
         match opened {

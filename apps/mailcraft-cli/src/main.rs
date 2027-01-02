@@ -8,6 +8,7 @@ use std::io::{Read as _, Write};
 use std::process::ExitCode;
 
 use mailcraft_engine::Session;
+use mailcraft_engine::cmd::from_file::Came;
 use mailcraft_engine::store::seal::{MailboxId, MailboxKey, MailboxKeys};
 use mailcraft_model::Mailbox;
 use mailcraft_model::secret::Secret;
@@ -54,7 +55,7 @@ USAGE:
                                                 run commands headlessly, then save; it stops at a
                                                 copy (file.saveAs) that is not complete, with nothing
                                                 after it run or saved
-  mailcraft-cli sync <mailbox> [--account EMAIL]
+  mailcraft-cli sync <mailbox> [--account EMAIL] [--mine]
                                                 Send/Receive with the account's mail server; the
                                                 password is read from MAILCRAFT_PASSWORD. An account
                                                 that signs in on its provider's page prints the
@@ -63,7 +64,12 @@ USAGE:
                                                 MAILCRAFT_CLIENT_SECRET), or takes a token from
                                                 MAILCRAFT_ACCESS_TOKEN (for Microsoft, one for
                                                 Graph: an Outlook.com account's Outbox waits
-                                                then, as its mail goes only with a sign-in)
+                                                then, as its mail goes only with a sign-in).
+                                                A mailbox that has something waiting to be sent or
+                                                changed on its server, or rules or Blocked Senders
+                                                that would sort the mail that comes, is refused
+                                                unless --mine says that all of it is yours: a file
+                                                from somebody else would send their mail as you
   mailcraft-cli detect <address> [--offline]    the mail servers and sign-in an address usually
                                                 takes; for a domain it doesn't know it asks the
                                                 DNS who takes the domain's mail (only the domain
@@ -144,10 +150,17 @@ fn unlock(path: &std::path::Path) -> Result<(), String> {
 }
 
 /// A session on the mailbox file at `path`: one self-contained file, or a mailbox as the app
-/// keeps it, with its messages' content in the folder `<file>.blobs` beside it.
+/// keeps it, with its messages' content in the folder `<file>.blobs` beside it. What came with one
+/// this installation didn't write last is held (`cmd::from_file::hold`).
 fn open(path: &str) -> Result<Session, String> {
+    open_as(path, false).map(|(s, _)| s)
+}
+
+/// [`open`], and what was held; nothing is when its owner says that all of it is theirs (`mine`).
+fn open_as(path: &str, mine: bool) -> Result<(Session, Came), String> {
     unlock(std::path::Path::new(path))?;
-    let opened = mailcraft_engine::store::open(std::path::Path::new(path))?;
+    let mut opened = mailcraft_engine::store::open(std::path::Path::new(path))?;
+    let came = if mine { Came::default() } else { opened.hold(std::path::Path::new(path)) };
     // Whatever of it couldn't be read: damaged saves left out, missing content.
     if let Some(notice) = opened.notice() {
         eprintln!("warning: {path}: {notice}");
@@ -157,7 +170,7 @@ fn open(path: &str) -> Result<Session, String> {
     // The steps every opening takes (#793): mail put back empty is fetched again before a
     // command can move it.
     mailcraft_engine::cmd::file::after_opening(&mut s);
-    Ok(s)
+    Ok((s, came))
 }
 
 /// Like [`open`], but a file that doesn't exist yet starts an empty mailbox there.
@@ -442,6 +455,22 @@ fn hold_before_sync(s: &mut Session, account: mailcraft_model::Id) {
     if let Some(said) = s.send_hold_unanswered(account) {
         eprintln!("sync: {said}");
     }
+}
+
+/// Without `--mine` nobody said that what came with a mailbox file somebody else wrote is theirs
+/// (`came`, held as it was read): `sync` refuses one that would send mail, change what its server
+/// keeps or sort the mail that comes. What the owner has been asked about before and is held goes on
+/// being held, and is no reason to refuse.
+fn refuse_what_came_with(came: Came) -> Result<(), String> {
+    if came == Came::default() {
+        return Ok(());
+    }
+    let rules = if came.rules { ", and rules or Safe and Blocked Senders that sort arriving mail" } else { "" };
+    Err(format!(
+        "sync: this mailbox was last written somewhere else, or is an earlier copy of one saved here, and has {} message(s) waiting to be sent and {} change(s) waiting for its server{rules}. \
+         If all of it is yours, run this again with --mine; if the file came from somebody else, open it in MailCraft to see what it holds",
+        came.mail, came.changes
+    ))
 }
 
 /// The tokens a run of `sync` through Microsoft Graph goes with.
@@ -962,12 +991,13 @@ fn run(args: &[String]) -> Result<(), Failure> {
             all_there(left)
         }
         "sync" => {
-            let pos = positionals("sync", &rest, &[value("--account")])?;
+            let pos = positionals("sync", &rest, &[value("--account"), flag("--mine")])?;
             let path = pos.first().ok_or_else(missing)?;
             // Held through the whole run, the server's answers included, and the save after it: a
             // window with the file open would send its Outbox again and save over what came (#2432).
             let _held = hold(path)?;
-            let mut s = open(path)?;
+            let (mut s, came) = open_as(path, rest.iter().any(|a| a == "--mine"))?;
+            refuse_what_came_with(came)?;
             let account = match arg_value(&rest, "--account") {
                 Some(email) => s
                     .mailbox
@@ -1180,6 +1210,10 @@ fn run(args: &[String]) -> Result<(), Failure> {
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The window's notes of the mailboxes this installation saved are the command line's too.
+    if let Some(settings) = mailcraft_control_key::settings_dir().filter(|_| std::env::var_os("MAILCRAFT_NO_PREFS").is_none()) {
+        mailcraft_engine::store::own::note_saves_in(&settings);
+    }
     match take_recovery_key(&mut args).map_err(Failure::from).and_then(|()| run(&args)) {
         Ok(()) | Err(Failure::StdoutClosed) => ExitCode::SUCCESS,
         Err(e) => {

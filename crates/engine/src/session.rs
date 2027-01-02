@@ -1009,6 +1009,15 @@ pub struct Compose {
     /// ([`mailcraft_model::sync::ServerDraft::earlier`]): the window says so. Not kept.
     #[serde(skip)]
     pub earlier_draft: bool,
+    /// The message it was opened from is held because it came with a mailbox file
+    /// ([`crate::cmd::from_file`]): sending it lets that go, whatever became of that message.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub came_with_file: bool,
+    /// The message it was opened from, or is sent again from, came with a mailbox file, held or not, and
+    /// the owner hasn't let that one go ([`mailcraft_model::Mailbox::came_unasked`]): nobody but the owner
+    /// sends it, and a draft saved of it is such a message as well.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unasked: bool,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1906,9 +1915,10 @@ pub struct Session {
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
-    /// Set by the window while a command runs that its control channel, or input that channel
-    /// injected, asked for: what only the owner may say isn't said by it.
-    pub driven: bool,
+    /// Whether what runs now is the owner's own doing, where the window knows it: their hand, and not
+    /// input the control channel sent, or their yes to what an agent asked. `None`: it is, unless an
+    /// agent runs it. What came with a mailbox file goes by this alone. Never saved.
+    pub by_owner: Option<bool>,
     /// A script is running commands (the CLI). A compose opened then is marked as started by an
     /// agent or a script, so opening the draft later leaves the original (#1584). Never saved.
     /// Not an agent: the CLI still runs as the owner, without an agent's allow list.
@@ -2392,7 +2402,7 @@ impl Session {
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
             agent: None,
-            driven: false,
+            by_owner: None,
             scripted: false,
             owner_changing: Vec::new(),
             only_shown: None,
@@ -4073,13 +4083,13 @@ impl Session {
     /// Mark `copy`, a message that goes ([`Session::goes`]) in a copy of the mailbox that hasn't all
     /// of it, as [`Session::loaded_for_copy`] says. Whether that holds back something that would go.
     fn mark_part_in_copy(&self, copy: &mut Message) -> bool {
-        let state = |m: &Message| (m.incomplete, m.held.is_empty(), m.server_draft.as_ref().is_some_and(|d| d.pending));
+        let state = |m: &Message| (m.incomplete, !m.on_hold(), m.server_draft.as_ref().is_some_and(|d| d.pending));
         let was = state(copy);
         copy.incomplete = true;
         if self.in_outbox(copy) {
             // (One handed to a server already is held by the next run, which says that it may have
             // gone; one held for another reason keeps that.)
-            if !copy.sending && (copy.held.is_empty() || copy.held == crate::cmd::graph_send::UNREADABLE_HELD) {
+            if !copy.sending && (!copy.on_hold() || copy.held == crate::cmd::graph_send::UNREADABLE_HELD) {
                 copy.held = crate::cmd::graph_send::UNREADABLE_COPY_HELD.to_string();
             }
         } else if let Some(draft) = copy.server_draft.as_mut() {
@@ -5696,6 +5706,11 @@ impl Session {
     pub fn mailbox_changed(&mut self) {
         self.rev += 1;
         self.dirty = true;
+        // (Nothing of a file's is left that would sort the mail: what the owner makes from here on runs.
+        // A rule only switched off is left.)
+        if self.mailbox.from_file.rules_off && !self.mailbox.may_sort_mail() {
+            self.mailbox.from_file.rules_off = false;
+        }
         self.normalize();
     }
 
@@ -6425,7 +6440,7 @@ impl Session {
         if crate::undo::accounts_change(to, now) {
             return Some(Class::Accounts);
         }
-        if self.undo_sends_items(redo) {
+        if self.undo_sends_items(redo) || !self.undo_sends_mail(redo).is_empty() {
             return Some(Class::Send);
         }
         // A message or an appointment the step puts on its way onto another account's server
@@ -6618,6 +6633,15 @@ impl Session {
         crate::agent::undo_rules_in_outlook(&self.mailbox, &back)
     }
 
+    /// The messages that undoing the last step (or redoing it, `redo`) puts on their way
+    /// ([`crate::agent::put_on_their_way`]), as they would be then, and whether each came with a mailbox
+    /// file. By the merge the undo runs, on a copy, as [`Session::undo_places`].
+    pub fn undo_sends_mail(&self, redo: bool) -> Vec<(Arc<Message>, bool)> {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
+        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &self.mailbox, self.interface_language);
+        crate::agent::put_on_their_way(&self.mailbox, &back).into_iter().map(|m| (m.clone(), back.mail_came(&m))).collect()
+    }
+
     /// The accounts on whose servers undoing the last step (or redoing, `redo`) puts a message on
     /// its way again: one brought back that waits to be made there and doesn't wait now (#566).
     /// Read off the queue the undo itself makes, by the merge it runs (on a copy, O(n)).
@@ -6684,6 +6708,7 @@ impl Session {
     /// delete (#566).
     pub fn undo_sends(&self, redo: bool) -> bool {
         self.undo_sends_items(redo)
+            || !self.undo_sends_mail(redo).is_empty()
             || !self.undo_places(redo).is_empty()
             || !self.undo_rules_onto_server(redo).is_empty()
             || !self.undo_reaches_servers(redo).is_empty()
@@ -6968,6 +6993,17 @@ impl Session {
         }
         let reg = self.registry.clone();
         let Some(spec) = reg.get(id) else { return Err(CmdError::Unknown(id.to_string())) };
+        // What came with a mailbox file goes by the owner's own doing, whichever button, menu, key,
+        // question, script or agent it is that asks.
+        if !self.by_owner.unwrap_or(self.agent.is_none()) && crate::cmd::from_file::asks_owner(self, id, params) {
+            return Err(match &self.agent {
+                Some(_) => CmdError::Failed(format!(
+                    "`{id}` would let go of what came with the mailbox file, which only the owner does, by hand in the window: nothing was done"
+                )),
+                None => crate::cmd::fail("Only you can let this go, by hand in the window"),
+            });
+        }
+        let sends_held = crate::cmd::from_file::sends_held(self, id, params);
         // Work Offline: nothing that would go to a server is asked for (a host, a script, an agent).
         if self.prefs.offline && crate::cmd::send_receive::ASKS_A_SERVER.contains(&id) {
             return Err(CmdError::Disabled(crate::cmd::send_receive::OFFLINE.to_string()));
@@ -7098,7 +7134,9 @@ impl Session {
                 Err(failed!("{command} failed unexpectedly; nothing was changed", command = mailcraft_i18n::Arg::words(spec.label)))
             }
         };
-        let ends_steps = std::mem::take(&mut self.ends_steps);
+        // (A message of a mailbox file that is sent leaves no step: a redo would send it again once it is
+        // held again.)
+        let ends_steps = std::mem::take(&mut self.ends_steps) || sends_held;
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
         let opened = self.opened.take().filter(|_| result.is_ok());

@@ -2666,6 +2666,9 @@ pub struct MailApp {
     /// The window started on a mailbox the browser's storage kept while it was unconfirmed
     /// ([`MailApp::hold_kept_unconfirmed`]): one from a file, not the owner's own.
     kept_unconfirmed: bool,
+    /// How many changes that came with a mailbox file wait ([`unconfirmed`]), at the session's
+    /// revision they were counted at.
+    held_changes: Option<((u64, u64), usize)>,
     /// The opening whose accounts were last looked at for an address two of them have: the
     /// mailbox the window started with is looked at too (AU3-03).
     shared_address_judged: Option<u64>,
@@ -3227,6 +3230,7 @@ impl MailApp {
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
             kept_unconfirmed: false,
+            held_changes: None,
             shared_address_judged: None,
             sign_in_troubles_said: None,
             settings_unread: None,
@@ -4107,9 +4111,13 @@ impl MailApp {
         if mailcraft_engine::cmd::compose::leaves(id) {
             self.mark_agent_composes_before_close(id, &params);
         }
-        self.session.driven = self.driven;
+        // Whether it is the owner's hand goes along as a fact (an agent's says so itself, `agent_gate`).
+        let whose = self.session.by_owner;
+        if self.session.agent.is_none() {
+            self.session.by_owner = Some(mailbox_encryption::by_owner(self));
+        }
         let r = self.session.run(id, &params);
-        self.session.driven = false;
+        self.session.by_owner = whose;
         // Said here too: a window that closes saves through this, and shows no answer.
         if let Ok(answer) = &r
             && answer.get("clearCopyLeft").and_then(Value::as_bool) == Some(true)

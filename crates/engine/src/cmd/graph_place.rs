@@ -66,7 +66,8 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
     let today = s.instant_of(DateTime::at_midnight(s.today()));
     let now = s.now();
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
-    for (m, (to, to_folder), marker, copy) in waiting(&s.mailbox, account) {
+    // (What came with a mailbox file waits for the owner. Here, not in `waiting`: what is held is counted.)
+    for (m, (to, to_folder), marker, copy) in waiting(&s.mailbox, account).filter(|_| !s.mailbox.from_file.mail) {
         count += 1;
         if out.len() >= limit || (!out.is_empty() && spent.saturating_add(m.size()) > PLACE_BYTES) {
             continue;

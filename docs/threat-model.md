@@ -722,6 +722,44 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   that file and a SHA-256 fingerprint of its accounts' addresses, kinds, servers and users: change either
   and the owner is asked again. The owner's own mailbox and one named with `--mailbox` are never
   unconfirmed, nor is a file with no account that connects to a server.
+- The yes is for servers, not for what came with the file. Whose word a file is goes by who wrote it
+  last: this installation notes what each mailbox came to as it saves it, in its settings and as hashes
+  (`store::own`). A file as the newest save left it, in its place, holds nothing of anybody else's. An
+  earlier save given back (by a cloud folder, a backup, somebody who can write there), or a copy elsewhere,
+  is held as an earlier state: what waits in it may have gone already, and would go again. What waits in any other, one
+  put in the owner's own mailbox's place included, is **held** as it is read, before anything acts on it
+  or saves it: messages in an Outbox until Send Again, whatever the file says of them or of why they are held, by
+  a note MailCraft makes itself and only the owner's yes takes off (`Message::held_from`); a message
+  anywhere else in it the same from the moment something puts it into an Outbox (`Mailbox::may_go`,
+  which every way to send asks, says no until the owner let that very message go); its changes, to
+  events, contacts, tasks and rules by the item and to its mail, folders, categories, reminders and
+  snoozes by one switch (`mailcraft_model::FromFile`), until the owner has seen them, what each
+  does, for which account and servers and who may be written to (past 500 of a kind, how many more), and
+  sends or discards them (`sync.sendHeldChanges`). Every command that lets go of any of it (that answer,
+  the one for the rules, Send Again, Send of a message that came with the file, held or not, in whichever
+  folder it lay and however often it was saved since, Resend Message of a held one, rules run while the file's are off) is refused where commands run, unless the window says
+  that it is the owner's own hand, or their yes to an agent's question about that very command, which
+  says that it came with the file. Nothing sent to the control channel is: no click or key on any button,
+  no script's command, whatever an agent was allowed. The command line is the caller's own hand. What the file claims of a server and a later run would act on is taken
+  back. Changes the owner makes to that mailbox's mail while the switch is on wait with them; mail they
+  send from it goes as ever.
+- The file's rules on this computer and its Safe and Blocked Senders leave arriving mail alone until the
+  owner has seen them and turned them on (`sync.useFileRules`, never an agent's), unless they are as last
+  saved here. In a file without a server account too: one may be added.
+- A file may name any number of changes of any number of people. Holding them costs what the file is large:
+  they are counted, not copied, and those beyond the most MailCraft itself keeps waiting are left out and
+  said (copies and moves of mail have no such limit, and are all held). They are settled against the
+  mailbox once the owner lets them go, not before; those that no longer fit are then named or counted.
+- An address or a server's name in it may be of any length. One longer than any that can be used is said
+  to be that where the servers are confirmed, not shown, and such a mailbox can't be confirmed.
+- At the first start after the update that began to keep notes, the mailbox in its own place is taken for the
+  owner's: its rules go on, what waits in it is asked about once. One named on the command line is not.
+- Who can write this installation's settings folder can make a file pass for its own; that is the owner's
+  own user account, which could as well change the mailbox of a running MailCraft.
+- Nothing from before the yes, or the opening, can be undone to. An Outbox follows no folder of a
+  server, whatever a file says: it is neither downloaded into nor sent from as one.
+- `mailcraft-cli sync` has nobody to ask: it refuses a mailbox written elsewhere with mail or changes
+  waiting, or rules that sort arriving mail, unless `--mine` says all of it is the caller's.
 - No rule moves or copies mail into an Outbox, or a folder under one, whoever made it: `rules.add`
   and `rules.fromMessage` refuse it, and applying rules skips such a target (a rule from a file or
   an older version), so incoming mail is never relayed by the owner's SMTP account
@@ -1057,9 +1095,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   only after a second on screen and in focus (no second again once the owner typed in a message
   that had been), and never by a touch through or under another app's window (`OutsideQuestion.kt`).
   An answer begun with Reply on a notification is such a message too. An app that keeps a window over
-  MailCraft can so hold these up, which the phone says; it can't answer them. The rest of the app
-  takes touches under another app's window, Archive, Delete and the question before deleting for
-  good included.
+  MailCraft can so hold these up, which the phone says; it can't answer them. This is said, and
+  tested, of what another app hands over, and of nothing else.
 - **Idle connections to the loopback ports.** Any user of the computer can connect to the hand-over's
   port and the control port. A connection that has not shown the key gets little: at most 16 per
   port at a time, and one more takes the place of the one that has waited longest, so that idle

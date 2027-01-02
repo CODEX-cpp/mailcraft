@@ -510,3 +510,20 @@ fn what_the_copy_is_without_is_said() {
     assert!(said.contains("mailbox (backup 2026-10-14).mailcraft") && said.contains("3 files of the mailbox couldn't be read"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// While changes to mail that came with a mailbox file wait for the owner, no switch goes ahead by itself
+/// and none is offered.
+#[test]
+fn nothing_of_the_switch_starts_while_a_files_changes_wait() {
+    for held in [true, false] {
+        let (mut app, account, dir) = app(&format!("held-{held}"));
+        app.session.mailbox.from_file.mail = held;
+        app.tick_graph_switch();
+        assert_eq!(app.dialog.is_none(), held, "offered");
+        app.set_dialog(None);
+        app.session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+        app.tick_graph_switch();
+        assert_eq!(app.graph_switch_tried.is_empty(), held, "gone ahead with");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -1350,6 +1350,8 @@ fn write_other(
     if old.tail != Tail::Clean || old.lost_saves > 0 || old.lost_records > 0 {
         return Err("part of the mailbox file couldn't be read: save the mailbox, and try again".into());
     }
+    // (Kept in the other form, it is still the owner's own word, or still isn't.)
+    let written_here = own::word(file, &old.trail) == own::Word::Own;
     let (rest, _) = old.rest.ok_or("this mailbox file is damaged (it has no mailbox record)")?;
     let mut items: Vec<(Key, index::Item)> = old.items.into_iter().collect();
     items.sort_unstable_by_key(|(key, _)| *key);
@@ -1501,6 +1503,7 @@ fn write_other(
     // (Its bytes are let go of before the file is read again.)
     budget.give_back(items.iter().map(|(_, item)| item.cost()).fold(0u64, u64::saturating_add));
     drop((items, rest, refs));
+    let trail = out.trail;
     let Summed { inner: mut whole, sum, len: new_len } = out.out;
     if new_len > MAX_INDEX {
         return Err(too_big_to_open(new_len).into());
@@ -1572,6 +1575,9 @@ fn write_other(
         return Err(why.into());
     }
     ready?;
+    if written_here {
+        own::note(file, &trail, None);
+    }
     let renamed = whole.commit();
     #[cfg(test)]
     let renamed = if UNREADABLE.get() == 2 { Err(std::io::Error::other("the test says so")) } else { renamed };
@@ -1584,6 +1590,9 @@ fn write_other(
     };
     if !switched {
         return Err(renamed.err().map_or_else(|| "the mailbox file couldn't be replaced".to_string(), io_error).into());
+    }
+    if written_here {
+        own::written(file, &trail);
     }
     if let Some(vault) = &to.vault {
         seal::keep(vault.clone());

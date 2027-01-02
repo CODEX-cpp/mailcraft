@@ -552,17 +552,17 @@ fn only_the_owners_import_says_whose_a_key_is() {
         let data = if address == OWNER { OWNER_CERT } else { MAYA_CERT };
         let params = json!({"data": STANDARD.encode(data), "address": format!(" {} ", address.to_uppercase())});
         let alone = json!({"data": STANDARD.encode(data)});
-        for (agent, driven) in [(Some(Class::ALL.to_vec()), false), (None, true)] {
+        for (agent, by_owner) in [(Some(Class::ALL.to_vec()), None), (Some(Class::ALL.to_vec()), Some(true)), (None, Some(false))] {
             for params in [&params, &alone] {
                 let (mut s, _) = session();
                 assert_eq!(classify(&s, "keys.import", params), Access::Owner(Class::Settings));
-                (s.agent, s.driven) = (agent.clone(), driven);
+                (s.agent, s.by_owner) = (agent.clone(), by_owner);
                 let v = s.run("keys.import", params).unwrap();
                 assert_eq!(v["imported"][0]["confirmed"], false, "{address}");
                 assert!(v["note"].as_str().unwrap().contains("Confirm address"), "{v}");
                 let kept = s.mailbox.public_keys.of(address)[0].clone();
                 assert_eq!(kept.source, KeySource::Unconfirmed, "{address}");
-                (s.agent, s.driven) = (None, false);
+                (s.agent, s.by_owner) = (None, None);
                 confirm(&mut s, address, kept.format, &kept.fingerprint);
                 assert!(s.mailbox.public_keys.of(address)[0].vouched(address == OWNER), "{address}: by the owner's word");
             }
@@ -589,10 +589,10 @@ fn a_scripts_import_again_doesnt_choose_between_the_owners_keys() {
         to.recipients[0].fingerprint.clone()
     };
     let newer = used(&mut s);
-    (s.driven, s.clock.now) = (true, Some(NOW));
+    (s.by_owner, s.clock.now) = (Some(false), Some(NOW));
     let v = s.run("keys.import", &given(MAYA_ASC)).unwrap();
     assert_eq!(v["imported"][0]["confirmed"], true, "still theirs");
-    s.driven = false;
+    s.by_owner = None;
     assert_eq!(used(&mut s), newer);
     s.run("keys.import", &given(MAYA_ASC)).unwrap();
     assert_ne!(used(&mut s), newer, "the owner's own does");
@@ -1188,14 +1188,14 @@ fn only_the_owners_undo_and_redo_bring_back_their_word_for_a_key() {
         .unwrap();
         assert!(!vouched(&s), "{case}");
         assert_eq!(classify(&s, step, &json!({})), Access::Never, "{case}");
-        for agent in [Some(Class::ALL.to_vec()), None] {
-            s.driven = agent.is_none();
-            s.agent = agent;
+        // (An agent's step is refused also where the owner said yes to what it asked.)
+        for (agent, by_owner) in [(Some(Class::ALL.to_vec()), None), (Some(Class::ALL.to_vec()), Some(true)), (None, Some(false))] {
+            (s.agent, s.by_owner) = (agent, by_owner);
             let refused = s.run(step, &json!({})).unwrap_err().to_string();
             assert!(refused.contains("whose a Public key is"), "{case}: {refused}");
             assert!(!vouched(&s), "{case}");
         }
-        (s.agent, s.driven) = (None, false);
+        (s.agent, s.by_owner) = (None, None);
         s.run(step, &json!({})).unwrap();
         assert!(vouched(&s), "{case}: the owner's own");
         // The way back takes a word away, and says so in the question.
@@ -1228,10 +1228,10 @@ fn a_word_for_a_key_that_doesnt_count_today_is_the_owners_to_bring_back_too() {
         }
         let word = |s: &Session| s.mailbox.public_keys.of(MAYA).iter().any(|k| k.source == KeySource::Imported);
         assert_eq!(classify(&s, step, &json!({})), Access::Never, "{case}");
-        s.driven = true;
+        s.by_owner = Some(false);
         let refused = s.run(step, &json!({})).unwrap_err().to_string();
         assert!(refused.contains("whose a Public key is") && !word(&s), "{case}: {refused}");
-        s.driven = false;
+        s.by_owner = None;
         s.run(step, &json!({})).unwrap();
         assert!(word(&s), "{case}: the owner's own");
     }

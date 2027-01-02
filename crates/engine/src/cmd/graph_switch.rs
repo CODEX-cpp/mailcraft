@@ -58,7 +58,7 @@ pub fn waiting(s: &Session, account: Id) -> usize {
     let mb = &s.mailbox;
     let now = s.now();
     let outbox =
-        mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count());
+        mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| mb.may_go(m) && !m.waits_until(now)).count());
     outbox.saturating_add(left_behind(s, account))
 }
 
@@ -85,6 +85,10 @@ fn graph_switch(s: &mut Session, v: &Value) -> CmdResult {
         Some(a) if a == "later" => (GraphSwitch::Later, false),
         _ => return Err(bad("`answer` is switch, switchWithout or later")),
     };
+    // (What waits would be left behind, or go up with the switch, and the owner hasn't seen it.)
+    if answer == GraphSwitch::Switching && s.mailbox.from_file.mail {
+        return Err(fail("changes that came with the mailbox file still wait for you: send or discard them first"));
+    }
     if s.mailbox.account(account).map(|a| a.graph_switch) != Some(answer) {
         s.mailbox.account_mut(account)?.graph_switch = answer;
         s.mailbox_changed();

@@ -1609,7 +1609,7 @@ pub(super) fn open_draft(s: &mut Session, id: Id) -> CmdResult {
 
 /// Resend Message: a message the owner sent, as a new message with what it had (recipients,
 /// subject, text, files, where replies go), sent only when the owner presses Send. The original
-/// stays as it is.
+/// stays as it is, unless it is held and never went.
 fn resend(s: &mut Session, v: &Value) -> CmdResult {
     let m = source_message(s, v)?;
     if m.draft {
@@ -1630,6 +1630,12 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
         return Err(fail("this message isn't downloaded: open it once you're online, then send it again"));
     }
     has_its_text(&m)?;
+    // One that came with a mailbox file never went: it is taken out of the Outbox to be written again,
+    // so that it goes once.
+    if super::from_file::is_held(&m) {
+        super::send_later::held_to_draft(s, m.id)?;
+        return edit_draft(s, &json!({"id": m.id}));
+    }
     let c = reopened(s, &m)?;
     let account = composing_account(s, c.account);
     let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, carries: [m.account].into(), ..c })?;
@@ -2156,6 +2162,8 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
         delivery_receipt: m.delivery_receipt,
         sign: m.sign,
         encrypt: m.encrypt,
+        came_with_file: super::from_file::is_held(m),
+        unasked: s.mailbox.came_unasked(m),
         send_at: m.send_at,
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -3267,6 +3275,10 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // The original is marked replied or forwarded once this has gone (#154): from the Outbox when
     // the server has taken it, at once for a local account, which files it as sent.
     m.answers = answers_of(s, &c).or_else(|| c.draft.and_then(|d| s.mailbox.message(d)).and_then(|d| d.answers.clone()));
+    // (What came with a mailbox file still did, and has its yes to go from the Outbox alone: taken back, or
+    // filed, it has none any more.)
+    let came = c.draft.and_then(|d| s.mailbox.message(d)).is_some_and(|d| s.mailbox.mail_came(d));
+    m.goes = (c.unasked || c.came_with_file || came).then_some(queued);
     let id = s.mailbox.add_message(m.clone())?;
     // A draft begun elsewhere and sent here is queued here: it carries MailCraft's marker, as one
     // saved here does, so that it is the owner's to send and never taken for mail the server
@@ -3336,6 +3348,15 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     m.draft = true;
     // (Held to what an agent may do with it, should an undo bring it back: [`crate::agent`].)
     m.brought_in = crate::agent::carries_elsewhere(s, &c);
+    // (One that came with a mailbox file is that still, however often it is saved.)
+    if c.came_with_file {
+        let was = old.as_ref().and_then(|o| Some((o.waits_for_yes()?, o.held.clone())));
+        let (why, said) = was.unwrap_or((mailcraft_model::CameFrom::Elsewhere, super::from_file::DRAFT_CAME_WITH_FILE.to_string()));
+        m.set_held(said, false);
+        m.held_from = Some(why);
+    }
+    // (And so is one that came with it and isn't held, whatever number it is saved under.)
+    m.goes = if c.unasked { Some(false) } else { old.as_ref().and_then(|o| o.goes) };
     // An agent or a script started it: opening the draft later still leaves the original (#1584).
     m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures,

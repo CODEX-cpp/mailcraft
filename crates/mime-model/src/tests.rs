@@ -236,6 +236,9 @@ fn message() -> impl Strategy<Value = Message> {
             by_agent: true,
             sent_by_owner: true,
             brought_in: true,
+            // Nor that it may go, or what it is held for: this mailbox's own word too.
+            goes: Some(true),
+            held_from: Some(mailcraft_model::CameFrom::Earlier),
             pinned: true,
             snooze: Some(mailcraft_model::Snooze { until: 1_900_000_000, after_id: 5, from: 7, ..Default::default() }),
             warnings_dismissed: vec!["external".into()],

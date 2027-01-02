@@ -409,13 +409,19 @@ fn anew(s: &mut Session, account: Id, href: &str, took: &mut Took) {
     }
 }
 
+/// The changes of `kind` to `account`'s events that may go to its calendar server now: not one that
+/// came with a mailbox file, before the owner says so.
+fn due(mailbox: &Mailbox, account: Id, kind: EventChangeKind, now: i64) -> impl Iterator<Item = &EventChange> {
+    mailbox.event_changes.iter().filter(move |c| c.account == account && c.kind == kind && is_due(c, now) && !super::remote::from_file(mailbox, c))
+}
+
 /// The resources of events deleted here that their server is to delete (#209 D6): each only while
 /// it has the ETag it was last read with, [`MAX_EVENT_OPS`] at most. One kept without an ETag
 /// waits for a read that gives it one.
 fn deletes(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<DavDelete> {
     let now = s.now();
     let mut out = Vec::new();
-    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Delete && is_due(c, now)) {
+    for change in due(&s.mailbox, account, EventChangeKind::Delete, now) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
@@ -438,7 +444,7 @@ fn updates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
     let Some(file) = s.path.as_deref() else { return Vec::new() };
     let now = s.now();
     let mut out = Vec::new();
-    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Update && is_due(c, now)) {
+    for change in due(&s.mailbox, account, EventChangeKind::Update, now) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
@@ -1141,7 +1147,7 @@ fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
     let now = s.now();
     let mb = &s.mailbox;
     let mut out = Vec::new();
-    for change in mb.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create && is_due(c, now)) {
+    for change in due(&s.mailbox, account, EventChangeKind::Create, now) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }

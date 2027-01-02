@@ -1922,6 +1922,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         return Err(failed!("{name} isn't connected to a mail server", name = a.shown_name(120)));
     }
     let outbox_folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox);
+    // (Nothing of a server's goes from an Outbox, nor comes into one: it is the queue here.)
     let mut known: HashMap<Id, Vec<u32>> = HashMap::new();
     let mut outbox = Vec::new();
     let clock = s.now();
@@ -1929,7 +1930,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         // Only what was queued with Send goes; a message moved here is held until Send Again (#607).
         // (Never a preview: it would go out as the message, #653. Opening it fetches the rest.)
         // (Not what waits for its Send time, #950.)
-        if Some(m.folder) == outbox_folder && m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
+        if Some(m.folder) == outbox_folder && m.uid == 0 && s.mailbox.may_go(m) && !m.only_a_part_here() && !m.waits_until(clock) {
             outbox.push(m.as_ref().clone());
         }
         if m.uid != 0 {
@@ -1955,7 +1956,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         .mailbox
         .folders
         .iter()
-        .filter(|f| f.account == account)
+        .filter(|f| f.account == account && f.kind != FolderKind::Outbox)
         .map(|f| FolderState {
             id: f.id,
             remote: f.remote.clone(),
@@ -2019,7 +2020,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
 /// request for Gmail's API is ever made then.
 fn gmail_moves(s: &Session, account: Id) -> Vec<GmailMove> {
     let mb = &s.mailbox;
-    if !gmail_moves_go(s, account) {
+    if mb.from_file.mail || !gmail_moves_go(s, account) {
         return Vec::new();
     }
     let inbox = mb.folder_of_kind(account, FolderKind::Inbox);
@@ -2217,7 +2218,7 @@ pub fn waiting_changes(s: &Session, account: Id) -> HashSet<String> {
     }));
     let now = s.now();
     if let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) {
-        out.extend(mb.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now)).map(|m| format!("send {}", m.id)));
+        out.extend(mb.messages_in(outbox).filter(|m| mb.may_go(m) && !m.waits_until(now)).map(|m| format!("send {}", m.id)));
     }
     out
 }
@@ -2330,6 +2331,10 @@ fn destination(mb: &Mailbox, folder: &Folder) -> (String, Vec<String>) {
 /// counted: it hasn't gone up.
 fn remote_ops(s: &Session, account: Id, limit: usize, asking: bool) -> (Vec<RemoteOp>, usize) {
     let mb = &s.mailbox;
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    if mb.from_file.mail {
+        return (Vec::new(), 0);
+    }
     let saved = s.file_is_current();
     let (mut ops, mut count) = (Vec::new(), 0usize);
     // (`None`: it can't go after all, which is looked at only for one that is spelled out.)
@@ -2408,7 +2413,7 @@ fn remote_ops(s: &Session, account: Id, limit: usize, asking: bool) -> (Vec<Remo
 /// when it is no such change, or one that can't go now.
 fn to_place<'a>(mb: &'a Mailbox, account: Id, queued: &'a Queued) -> Option<(&'a Message, &'a Folder, &'a str)> {
     let Queued::PlaceMessage { account: a, message, marker, .. } = queued else { return None };
-    if *a != account {
+    if *a != account || mb.from_file.mail {
         return None;
     }
     // (Not one whose text couldn't be read here: the server's original is all there is of it.)
@@ -4778,6 +4783,9 @@ fn take_in(
             None => return false,
         },
     };
+    if mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Outbox) {
+        return false;
+    }
     let (old_validity, old_seen, was_whole) = mb.folder(folder).map_or((0, 0, false), |f| (f.uid_validity, f.uid_seen, f.read_whole()));
     let reset = old_validity != 0 && delta.uid_validity != 0 && old_validity != delta.uid_validity;
     let old_gaps = mb.folder(folder).filter(|_| !reset).map(|f| f.uid_gaps.clone()).unwrap_or_default();

@@ -634,6 +634,7 @@ pub(super) fn open(st: &mut State, file: &Path, len: u64, progress: &OpenProgres
         repaired: fixed.len(),
         // (The window then asks for the bodies left for after it shows, `bodies_later`.)
         unchecked: true,
+        word: super::own::Word::Other,
     }))
 }
 

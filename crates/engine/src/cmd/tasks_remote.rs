@@ -96,15 +96,17 @@ fn task_upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<TaskOp>, CmdErro
         return Err(bad("that account doesn't keep its to-dos with Microsoft"));
     }
     let mut ops: Vec<TaskOp> = Vec::new();
-    for gone in mailbox.task_gone.iter().filter(|gone| gone.account == account) {
+    for gone in mailbox.task_gone.iter().filter(|gone| gone.account == account && !gone.held) {
         ops.push(TaskOp { kind: TaskOpKind::Delete, task: 0, id: gone.id.clone(), list: gone.list.clone(), patch: Default::default() });
     }
-    for task in mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty() && !t.local_only) {
+    // (What came with a mailbox file waits for the owner's say-so.)
+    let held = |t: &Task| mailbox.from_file.tasks.contains(&t.id);
+    for task in mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty() && !t.local_only && !held(t)) {
         if let Some(patch) = task.patch() {
             ops.push(TaskOp { kind: TaskOpKind::Update, task: task.id, id: task.origin.id.clone(), list: task.list.clone(), patch });
         }
     }
-    let waiting = |t: &&std::sync::Arc<Task>| !t.local_only && t.origin.id.is_empty() && t.origin.account == account;
+    let waiting = |t: &&std::sync::Arc<Task>| !t.local_only && t.origin.id.is_empty() && t.origin.account == account && !held(t);
     for task in mailbox.tasks.values().filter(waiting).take(MAX_TASK_CREATES) {
         ops.push(TaskOp { kind: TaskOpKind::Create, task: task.id, id: String::new(), list: String::new(), patch: task.fields().whole() });
     }
@@ -185,10 +187,12 @@ pub fn merge_tasks(mailbox: &mut Mailbox, download: &TasksDownload) -> Result<Me
             }
             None => {
                 // A to-do made here whose answer was lost (the server made it, the word didn't
-                // come) is the same one: taken in, not made twice.
+                // come) is the same one: taken in, not made twice. (Not one a mailbox file says is
+                // kept here alone: what it has besides would go up.)
                 let twin = mailbox
                     .tasks
                     .values()
+                    .filter(|t| !(t.local_only && mailbox.came_with_file(t.id)))
                     .find(|t| t.origin.id.is_empty() && t.origin.account == account && same_todo(&t.fields(), &there))
                     .map(|t| t.id);
                 if let Some(twin) = twin
@@ -303,7 +307,7 @@ pub fn apply_task_outcomes(mailbox: &mut Mailbox, uploaded: &TasksUploaded) -> R
                     merged.added += 1;
                 } else if mailbox.task_gone.len() < mailcraft_model::MAX_TASK_GONE {
                     // Deleted here while it was being made: the server is told to delete it.
-                    mailbox.task_gone.push(mailcraft_model::TaskGone { account, id: outcome.id.clone(), list: outcome.list.clone() });
+                    mailbox.task_gone.push(mailcraft_model::TaskGone { account, id: outcome.id.clone(), list: outcome.list.clone(), held: false });
                 }
             }
             (TaskOpKind::Update, TaskResult::Done) => {

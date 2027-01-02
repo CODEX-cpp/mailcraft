@@ -16,6 +16,10 @@ mod bulk;
 mod folder_tree;
 #[path = "mailbox_followup.rs"]
 mod followup;
+#[path = "from_file.rs"]
+mod from_file;
+#[path = "mailbox_ids.rs"]
+mod ids;
 #[path = "mailbox_snooze.rs"]
 mod snooze;
 #[path = "category_sweep.rs"]
@@ -29,6 +33,10 @@ use crate::{
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
 pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollowUp};
+pub use from_file::{
+    CAME_WITH_FILE, CameFrom, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, FromFile, HELD_BEFORE, HELD_SHOWN, HeldAct, HeldChange, HeldEvent, HeldGroup,
+    HeldKind, WAITED, came_by, came_said,
+};
 pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).
@@ -1935,6 +1943,15 @@ pub struct Mailbox {
     /// oldest first ([`crate::RuleGone`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub rule_gone: Vec<crate::RuleGone>,
+    /// The events, contacts, to-dos and rules whose waiting changes came with a mailbox file: no
+    /// server is told of them until the owner says so ([`crate::FromFile`]).
+    #[serde(skip_serializing_if = "crate::FromFile::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub from_file: crate::FromFile,
+    /// Every message with a lower id came with a mailbox file, and goes out only once the owner let
+    /// that message go ([`Mailbox::may_go`]); and whose word the file was. Unlike
+    /// [`crate::FromFile::before`], it outlives the answers to what waited then. `None`: none did.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub mail_from_file: Option<(Id, crate::CameFrom)>,
     /// The lists of a Microsoft account's To Do that are shared with other people (#461): what an
     /// agent changes in them, they see.
     #[serde(
@@ -2165,6 +2182,8 @@ impl Default for Mailbox {
             dav_said: Vec::new(),
             task_gone: Vec::new(),
             rule_gone: Vec::new(),
+            from_file: crate::FromFile::default(),
+            mail_from_file: None,
             shared_task_lists: BTreeMap::new(),
             local_tasks: crate::LocalTasks::Unasked,
             task_place: None,
@@ -2261,6 +2280,11 @@ pub const MOVED_INTO_OUTBOX: &str = "Moved into the Outbox, not sent. Send Again
 /// a draft, for nobody has said its recipients are right; Send does, with its questions (#1747).
 pub const DRAFT_MOVED_INTO_OUTBOX: &str = "Moved into the Outbox, not sent. Open the draft and send it";
 
+/// What a message of an Outbox is held with while its text, a file, or the bytes it is kept as
+/// can't be read here. The one reason that ends without the owner, so it is believed only when it was
+/// set here, of a message in an Outbox ([`Mailbox::no_mail_goes_unasked`]).
+pub const UNREADABLE_HELD: &str = "Its text or an attachment can't be read on this computer, so it isn't sent. It goes once it can be read again";
+
 /// Whether `held` says only that the message was moved into an Outbox ([`MOVED_INTO_OUTBOX`],
 /// [`DRAFT_MOVED_INTO_OUTBOX`]).
 pub fn held_for_moving_in(held: &str) -> bool {
@@ -2284,8 +2308,13 @@ fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     if !m.draft {
         m.signature = None;
     }
+    m.no_longer_let_go();
+    // (That ends by itself, and a message moved in isn't to go by itself.)
+    if m.held == UNREADABLE_HELD {
+        m.held = m.held_from.map(|why| came_said(why, m.draft)).unwrap_or_default().to_string();
+    }
     if into_outbox {
-        if m.held.is_empty() {
+        if !m.on_hold() {
             m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
         }
     } else if held_for_moving_in(&m.held) {
@@ -2380,9 +2409,10 @@ impl Mailbox {
         self.next_id = self.next_id.max(other.next_id);
     }
 
-    /// Give no id below `first` from now on (one out of range changes nothing).
+    /// Give no id below `first` from now on (one out of range, or with too little room after it, changes
+    /// nothing).
     pub fn ids_from(&mut self, first: Id) {
-        if first <= MAX_ID {
+        if first <= MAX_ID + 1 - ids::ROOM {
             self.next_id = self.next_id.max(first);
         }
     }
@@ -2391,12 +2421,6 @@ impl Mailbox {
     /// (also when the message that had this one is gone since).
     pub fn last_id_handed_out(&self) -> Id {
         self.next_id.saturating_sub(1)
-    }
-
-    pub fn alloc_id(&mut self) -> Id {
-        let id = self.next_id.max(1);
-        self.next_id = id.saturating_add(1);
-        id
     }
 
     // ---- accounts ----
@@ -3072,7 +3096,9 @@ impl Mailbox {
         if id.is_empty() {
             return None;
         }
-        self.folders.iter().find(|f| f.account == account && f.server.as_ref().is_some_and(|s| s.id == id)).map(|f| f.id)
+        // (Never an Outbox: that is the queue here, no folder of a server.)
+        let there = |f: &&Folder| f.account == account && f.kind != FolderKind::Outbox && f.server.as_ref().is_some_and(|s| s.id == id);
+        self.folders.iter().find(there).map(|f| f.id)
     }
 
     /// Remove exactly the folders `gone` with the mail in them: what a Microsoft account's server
@@ -3153,7 +3179,7 @@ impl Mailbox {
         if check_taken && self.name_taken(account, parent, &name, None) {
             return Err(invalid(format!("a folder named \"{name}\" already exists here")));
         }
-        let id = self.alloc_id();
+        let id = self.id_or_refuse(0)?;
         self.folders.push(Folder { id, account, parent, name, ..Default::default() });
         Ok(id)
     }
@@ -3429,6 +3455,7 @@ impl Mailbox {
     pub fn add_message(&mut self, mut m: Message) -> Result<Id, ModelError> {
         let folder = self.folder(m.folder).ok_or(not_found("folder", m.folder))?;
         m.account = folder.account;
+        let id = self.id_or_refuse(m.id)?;
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
             (m.read_header, m.read_header_cut) = (String::new(), false);
         }
@@ -3441,12 +3468,8 @@ impl Mailbox {
             }
             m.original = None;
         }
-        if m.id == 0 || self.messages.contains_key(&m.id) {
-            m.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(m.id.saturating_add(1));
+        m.id = id;
         self.take_pending_follow_up(&mut m);
-        let id = m.id;
         // (A to-do whose message went into another mailbox comes back to its copy, #1834 review.)
         let waiting = if m.message_id.is_empty() || self.tasks_awaiting_message.is_empty() {
             None
@@ -3737,6 +3760,7 @@ impl Mailbox {
             let m = self.message_mut(id)?;
             hold_if_put_in_outbox(m, into_outbox);
             moved_on(m);
+            self.hold_unasked(id);
             self.sent_copy_follows(id, came_from, copy_to_come);
             return Ok(());
         }
@@ -3754,6 +3778,7 @@ impl Mailbox {
         }
         hold_if_put_in_outbox(m, into_outbox);
         moved_on(m);
+        self.hold_unasked(id);
         self.sent_copy_follows(id, came_from, copy_to_come);
         Ok(())
     }
@@ -3970,7 +3995,7 @@ impl Mailbox {
             Some(format!("The text of \"{subject}\" couldn't be read on this computer, so it can't be {doing} to another mailbox"))
         } else if m.unfetched && !fetched_first {
             Some(not_downloaded_yet(&subject))
-        } else if m.draft || m.server_draft.is_some() || (!m.held.is_empty() && !held_for_moving_in(&m.held)) {
+        } else if m.draft || m.server_draft.is_some() || (m.on_hold() && !held_for_moving_in(&m.held)) {
             Some(stays_said(m))
         } else if (m.encrypt == Some(true) || m.encrypt_with.is_some()) && !m.sealed_draft && !m.has_original() {
             // (What is here of it is its clear text, and that server is never given it.)
@@ -3994,7 +4019,7 @@ impl Mailbox {
         let Some(m) = self.message(id) else { return };
         let account = m.account;
         let waits = self.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == id));
-        if waits || !m.held.is_empty() || !self.puts_on_server(account) || Mailbox::not_whole(m, "moved", false).is_some() {
+        if waits || m.on_hold() || !self.puts_on_server(account) || Mailbox::not_whole(m, "moved", false).is_some() {
             return;
         }
         let marker = self.place_marker(id, "");
@@ -4365,6 +4390,7 @@ impl Mailbox {
             }
             let source = m.server.as_ref().map(|s| s.id.clone()).unwrap_or_default();
             let mut copy = m.clone();
+            copy.goes = self.mail_came(m).then_some(false);
             (copy.id, copy.folder, copy.account, copy.uid, copy.synced) = (0, folder, to_account, 0, None);
             (copy.server, copy.moving_out, copy.returned, copy.rule_alert) = (None, None, 0, false);
             copy.rules_waiting = None;
@@ -4401,6 +4427,7 @@ impl Mailbox {
         }
         let server = m.server.clone().filter(|s| from_account == to_account && !s.gone && self.keeps_changes_for_server(from_account));
         let mut copy = m.clone();
+        copy.goes = self.mail_came(m).then_some(false);
         copy.id = 0;
         copy.folder = folder;
         copy.uid = 0;
@@ -4656,6 +4683,10 @@ impl Mailbox {
     /// read whole once ([`Folder::read_whole`], Graph's [`ServerFolder::round_ended`]), never a first download:
     /// mail that was here before (or before a list changed) stays where it is.
     pub fn sort_junk(&mut self, id: Id) -> bool {
+        // (Lists that came with a mailbox file sort nothing until the owner turns them on.)
+        if self.from_file.rules_off {
+            return false;
+        }
         let Some(m) = self.message(id) else { return false };
         // (Nor one whose server stores it encrypted and didn't list who it is from, #1520.)
         if m.parts_sealed && m.sealed_listing.from == crate::Listed::Nothing {
@@ -4696,6 +4727,41 @@ impl Mailbox {
     pub fn junk_lists_mut(&mut self, account: Id) -> &mut crate::JunkLists {
         let owner = self.junk_owner(account);
         self.junk_accounts.entry(owner).or_default()
+    }
+
+    /// An Outbox is the queue here, and follows no folder of a server: whatever a file says of it
+    /// goes. What a server had put into it would go out as the owner's mail, so it is held, never
+    /// sent by itself and never lost. Whether anything changed.
+    fn unbind_outboxes(&mut self) -> bool {
+        let mut changed = false;
+        let mut bound = HashMap::new();
+        for f in self.folders.iter_mut().filter(|f| f.kind == FolderKind::Outbox) {
+            let follows = !f.remote.is_empty() || f.uid_validity != 0 || f.server.is_some();
+            if follows {
+                (f.uid_validity, f.uid_seen, f.uid_from, f.server, f.imap_status) = (0, 0, 0, None, None);
+                f.remote.clear();
+                f.uid_gaps.clear();
+                f.failing.clear();
+                changed = true;
+            }
+            bound.insert(f.id, follows);
+        }
+        for m in self.messages.values_mut() {
+            let Some(follows) = bound.get(&m.folder) else { continue };
+            // (A draft saved from here has its marker, or a change that waits: that was queued here.)
+            let delivered = *follows && m.server.is_some() && m.server_draft.as_ref().is_none_or(|d| d.marker.is_empty() && !d.pending);
+            if m.uid == 0 && m.synced.is_none() && !delivered {
+                continue;
+            }
+            let m = Arc::make_mut(m);
+            let theirs = m.uid != 0 || delivered;
+            (m.uid, m.synced) = (0, None);
+            if theirs && !m.on_hold() {
+                m.set_held(if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string(), false);
+            }
+            changed = true;
+        }
+        changed
     }
 
     /// Move the mailbox-wide lists of a file from before #516 to every account's own lists
@@ -4896,6 +4962,10 @@ impl Mailbox {
     ) -> (Vec<String>, Vec<(String, String)>) {
         let now = ruling == Ruling::Now;
         let (mut ran, mut problems) = (Vec::new(), Vec::new());
+        // (Rules that came with a mailbox file do nothing by themselves until the owner turns them on.)
+        if !now && self.from_file.rules_off {
+            return (ran, problems);
+        }
         let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return (ran, problems) };
         // Run Rules Now over an online archive's mail runs its owner's rules; mail coming into it
         // is no new mail of the owner's, and theirs leave it alone (#2276).
@@ -5029,7 +5099,7 @@ impl Mailbox {
     /// ([`crate::RulesWaiting::binned`]).
     pub fn run_waiting_rules(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
         let mut ran = Vec::new();
-        if !self.message(id).is_some_and(|m| m.rules_due()) {
+        if self.from_file.rules_off || !self.message(id).is_some_and(|m| m.rules_due()) {
             return ran;
         }
         // What the pane shows of it, within what is left of [`Mailbox::rule_work`], when a rule
@@ -5208,6 +5278,9 @@ impl Mailbox {
     /// listed ([`Mailbox::run_waiting_rules`]); a list from a version that didn't mark it
     /// `deferred` runs so too. Returns the names of the rules that acted.
     pub fn run_rules_due(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
+        if self.from_file.rules_off {
+            return Vec::new();
+        }
         let Some(waiting) = self.message(id).and_then(|m| m.rules_waiting.as_deref()) else { return Vec::new() };
         if !waiting.deferred {
             return self.run_waiting_rules(id, clock);
@@ -5400,10 +5473,7 @@ impl Mailbox {
     // ---- contacts, events, tasks ----
 
     pub fn add_contact(&mut self, mut c: Contact) -> Id {
-        if c.id == 0 || self.contacts.contains_key(&c.id) {
-            c.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(c.id.saturating_add(1));
+        c.id = self.id_for(c.id);
         let id = c.id;
         self.contacts.insert(id, Arc::new(c));
         id
@@ -5603,14 +5673,11 @@ impl Mailbox {
 
     /// Add an event; without a (known) calendar it goes to the default one.
     pub fn add_event(&mut self, mut e: Event) -> Result<Id, ModelError> {
+        let id = self.id_or_refuse(e.id)?;
         if self.calendar(e.calendar).is_none() {
             e.calendar = self.default_calendar_or_new();
         }
-        if e.id == 0 || self.events.contains_key(&e.id) {
-            e.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(e.id.saturating_add(1));
-        let id = e.id;
+        e.id = id;
         self.events.insert(id, Arc::new(e));
         Ok(id)
     }
@@ -5642,10 +5709,7 @@ impl Mailbox {
     }
 
     pub fn add_task(&mut self, mut t: Task) -> Id {
-        if t.id == 0 || self.tasks.contains_key(&t.id) {
-            t.id = self.alloc_id();
-        }
-        self.next_id = self.next_id.max(t.id.saturating_add(1));
+        t.id = self.id_for(t.id);
         let id = t.id;
         self.tasks.insert(id, Arc::new(t));
         id
@@ -5668,7 +5732,7 @@ impl Mailbox {
     pub fn remove_task(&mut self, id: Id) -> Result<(), ModelError> {
         let task = self.tasks.remove(&id).ok_or(not_found("task", id))?;
         if task.origin.is_remote() && !task.origin.id.is_empty() && self.task_gone.len() < crate::task::MAX_TASK_GONE {
-            self.task_gone.push(crate::TaskGone { account: task.origin.account, id: task.origin.id.clone(), list: task.list.clone() });
+            self.task_gone.push(crate::TaskGone { account: task.origin.account, id: task.origin.id.clone(), list: task.list.clone(), held: false });
         }
         Ok(())
     }
@@ -6111,7 +6175,7 @@ impl Mailbox {
     /// of a job. For the agent gate, which asks before an undo writes these there (#661).
     pub fn categories_to_write(&self, owner: Id) -> Vec<(String, bool)> {
         let (Some(list), Some(synced)) = (self.account_categories.get(&owner), self.synced_categories.get(&owner)) else { return Vec::new() };
-        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) {
+        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) || self.from_file.mail {
             return Vec::new();
         }
         list.iter()
@@ -6135,7 +6199,7 @@ impl Mailbox {
     pub fn category_upload(&self, owner: Id) -> Vec<crate::remote::CategoryChange> {
         use crate::remote::{CategoryChange, CategoryChangeKind};
         let (Some(list), Some(synced)) = (self.account_categories.get(&owner), self.synced_categories.get(&owner)) else { return Vec::new() };
-        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) {
+        if !self.category_writes.contains(&owner) || !self.server_categories.contains_key(&owner) || self.from_file.mail {
             return Vec::new();
         }
         let here: Vec<&Category> = list.iter().filter(|c| !self.category_is_local(owner, &c.name)).collect();
@@ -7008,6 +7072,9 @@ impl Mailbox {
             self.sent_drafts_left.drain(..over);
             fixed.push("drafts of messages sent, kept hidden, cut".to_string());
         }
+        if self.unbind_outboxes() {
+            fixed.push("an Outbox that followed a folder of a mail server made the queue it is".to_string());
+        }
         if self.migrate_junk_lists() {
             fixed.push("Safe and Blocked Senders moved to each account".to_string());
         }
@@ -7048,41 +7115,27 @@ impl Mailbox {
         if tidied {
             fixed.push("Safe and Blocked Senders tidied".to_string());
         }
-        // Ids stay within what JSON numbers hold exactly; anything above gets a new id, so the
-        // counter can't run into the end of u64.
+        // Ids stay within what JSON numbers hold exactly, and the counter goes on where there is room:
+        // an item with one above `most` gets a new one.
         let sane = |id: &Id| *id <= MAX_ID;
-        let top = self
-            .messages
-            .keys()
-            .chain(self.contacts.keys())
-            .chain(self.events.keys())
-            .chain(self.tasks.keys())
-            .chain(self.notes.keys())
-            .chain(self.journal.keys())
-            .copied()
-            .chain(self.accounts.iter().map(|a| a.id))
-            .chain(self.folders.iter().map(|f| f.id))
-            .chain(self.calendars.iter().map(|c| c.id))
-            .chain(self.contact_folders.iter().map(|f| f.id))
-            // (A change waiting for a contact that is gone keeps its key: it is never given out again.)
-            .chain(self.contact_changes.iter().map(|c| c.contact))
-            .chain(self.rules.iter().map(|r| r.id))
-            .chain(self.search_favorites.iter().map(|f| f.id))
-            .filter(sane)
-            .max()
-            .unwrap_or(0);
-        self.next_id = if sane(&self.next_id) { self.next_id.max(top + 1) } else { top + 1 };
-        /// Give items whose key is out of range a new one.
+        let came = self.from_file.before;
+        let most = self.settle_counter();
+        let first = self.next_id;
+        /// Give items whose key is in `range`, or 0, which stands for none, a new one; the new one of each.
         /// (All taken out before any is put back, so a new key never lands on one still to move.)
-        fn rehome<T: Clone>(map: &mut BTreeMap<Id, Arc<T>>, next: &mut Id) -> usize {
-            let big: Vec<Id> = map.range(MAX_ID + 1..).map(|(k, _)| *k).collect();
-            let taken: Vec<Arc<T>> = big.iter().filter_map(|k| map.remove(k)).collect();
-            let n = taken.len();
-            for v in taken {
+        fn rehome<T: Clone>(map: &mut BTreeMap<Id, Arc<T>>, range: impl std::ops::RangeBounds<Id>, next: &mut Id) -> Vec<(Id, Id)> {
+            let big: Vec<Id> = map.range(..1).chain(map.range(range)).map(|(k, _)| *k).collect();
+            let taken: Vec<(Id, Arc<T>)> = big.iter().filter_map(|k| Some((*k, map.remove(k)?))).collect();
+            let mut moved = Vec::with_capacity(taken.len());
+            for (old, v) in taken {
                 map.insert(*next, v);
+                // (What says 0 names no item.)
+                if old != 0 {
+                    moved.push((old, *next));
+                }
                 *next += 1;
             }
-            n
+            moved
         }
         /// Map keys are the ids.
         fn rekey<T: Clone>(map: &mut BTreeMap<Id, Arc<T>>, id: impl Fn(&mut T) -> &mut Id) -> usize {
@@ -7097,23 +7150,75 @@ impl Mailbox {
         }
         let next = &mut self.next_id;
         // (The messages as the others, in their own map: only what is changed is written.)
-        let big: Vec<Id> = self.messages.range(MAX_ID + 1..).map(|(k, _)| *k).collect();
-        let taken: Vec<_> = big.iter().filter_map(|k| self.messages.remove(k)).collect();
-        for v in taken {
+        let big: Vec<Id> = self.messages.range(..1).chain(self.messages.range(most + 1..)).map(|(k, _)| *k).collect();
+        let taken: Vec<_> = big.iter().filter_map(|k| Some((*k, self.messages.remove(k)?))).collect();
+        let mut messages: BTreeMap<Id, Id> = BTreeMap::new();
+        for (old, v) in taken {
             self.messages.insert(*next, v);
+            if old != 0 {
+                messages.insert(old, *next);
+            }
             *next += 1;
         }
-        // A contact given a new key keeps the change waiting for it (`rehome` gives the keys out
-        // in order from `next`).
-        let first = *next;
-        let mut moved: HashMap<Id, Id> =
-            self.contacts.range(MAX_ID + 1..).map(|(k, _)| *k).enumerate().map(|(n, k)| (k, first.saturating_add(n as Id))).collect();
-        for change in self.contact_changes.iter_mut() {
-            if let Some(new) = moved.get(&change.contact) {
-                change.contact = *new;
+        // (What came with a file first, and what was made since after it: they are still told apart.)
+        let split = came.max(most + 1);
+        let mut events: HashMap<Id, Id> = rehome(&mut self.events, most + 1..split, next).into_iter().collect();
+        let mut moved: HashMap<Id, Id> = rehome(&mut self.contacts, most + 1..split, next).into_iter().collect();
+        let mut tasks: HashMap<Id, Id> = rehome(&mut self.tasks, most + 1..split, next).into_iter().collect();
+        if came > most + 1 {
+            self.from_file.before = *next;
+        }
+        events.extend(rehome(&mut self.events, split.., next));
+        moved.extend(rehome(&mut self.contacts, split.., next));
+        tasks.extend(rehome(&mut self.tasks, split.., next));
+        let notes = rehome(&mut self.notes, most + 1.., next).len() + rehome(&mut self.journal, most + 1.., next).len();
+        // What waits for an item that has a new key goes on waiting for it, and is held still when it is.
+        let follow = |moved: &HashMap<Id, Id>, id: &mut Id| {
+            if let Some(new) = moved.get(id) {
+                *id = *new;
+            }
+        };
+        let follow_message = |id: &mut Id| *id = messages.get(id).copied().unwrap_or(*id);
+        for change in &mut self.event_changes {
+            follow(&events, &mut change.event);
+        }
+        for check in &mut self.event_checks {
+            follow(&events, &mut check.event);
+        }
+        for change in &mut self.contact_changes {
+            follow(&moved, &mut change.contact);
+        }
+        for op in &mut self.pending {
+            if let Pending::Move { message, .. } = op {
+                follow_message(message);
             }
         }
-        let rehomed = big.len() + rehome(&mut self.contacts, next) + rehome(&mut self.events, next) + rehome(&mut self.tasks, next);
+        for q in &mut self.queued {
+            match q {
+                Queued::CopyMessage { copy: message, .. } | Queued::PlaceMessage { message, .. } => follow_message(message),
+                // (What is put back under a number none was given takes a new one.)
+                Queued::DeleteMessage { kept: Some(m), .. } if !sane(&m.id) => m.id = 0,
+                Queued::DeleteMessage { .. } | Queued::DeleteFolder { .. } => {}
+            }
+        }
+        for base in self.event_changes.iter_mut().filter_map(|c| c.base.as_deref_mut()).filter(|b| !sane(&b.id)) {
+            base.id = 0;
+        }
+        for base in self.contact_changes.iter_mut().filter_map(|c| c.base.as_deref_mut()).filter(|b| !sane(&b.id)) {
+            base.id = 0;
+        }
+        if !messages.is_empty() {
+            for t in self.tasks.values_mut().filter(|t| t.message.is_some_and(|m| messages.contains_key(&m))) {
+                let t = Arc::make_mut(t);
+                t.message = t.message.and_then(|m| messages.get(&m).copied());
+            }
+        }
+        for (held, moved) in [(&mut self.from_file.events, &events), (&mut self.from_file.contacts, &moved), (&mut self.from_file.tasks, &tasks)] {
+            if !moved.is_empty() {
+                *held = held.iter().map(|id| moved.get(id).copied().unwrap_or(*id)).collect();
+            }
+        }
+        let rehomed = messages.len() + events.len() + moved.len() + tasks.len() + notes;
         // A change for a contact that is gone (a deletion) under a key out of range: a key of its
         // own, as the contact would have had.
         // (Only one whose contact is gone and may wait so: a deletion, or a new contact that was
@@ -7144,9 +7249,12 @@ impl Mailbox {
             }
         }
         let rekeyed = misnamed.len()
+            + self.marks_follow(first, &messages)
             + rekey(&mut self.contacts, |c| &mut c.id)
             + rekey(&mut self.events, |e| &mut e.id)
-            + rekey(&mut self.tasks, |t| &mut t.id);
+            + rekey(&mut self.tasks, |t| &mut t.id)
+            + rekey(&mut self.notes, |n| &mut n.id)
+            + rekey(&mut self.journal, |j| &mut j.id);
         if rehomed + rekeyed > 0 {
             fixed.push(format!("{} item id(s) corrected", rehomed.max(rekeyed)));
         }
@@ -7576,13 +7684,18 @@ impl Mailbox {
         let mut sources: HashSet<(Id, u32)> = HashSet::new();
         let mut moved: HashSet<Id> = HashSet::new();
         let mut mended = 0;
+        // (Looked up, not looked for: a file may have any number of each. The first of two goes.)
+        let mut follows: HashMap<(Id, &str), Id> = HashMap::new();
+        for f in self.folders.iter().filter(|f| !f.remote.is_empty()) {
+            follows.entry((f.account, f.remote.as_str())).or_insert(f.id);
+        }
         for mut op in std::mem::take(&mut self.pending) {
             if kept.len() >= MAX_PENDING {
                 break;
             }
             let account = op.account();
             let (from, uid) = op.source();
-            let source = self.folders.iter().find(|f| f.account == account && !from.is_empty() && f.remote == from).map(|f| f.id);
+            let source = follows.get(&(account, from)).copied();
             // UID 0: waiting for the copy it is about in a mailbox the server numbered anew, to
             // be found by its Message-ID.
             let waiting = uid == 0

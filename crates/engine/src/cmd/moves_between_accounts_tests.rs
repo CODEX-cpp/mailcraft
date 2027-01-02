@@ -972,6 +972,8 @@ fn moved_to_this_computer_its_original_stays_while_a_file_of_it_cant_be_read_her
     let dir = std::env::temp_dir().join(format!("mailcraft-451-files-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("moved.mailcraft");
+    // (Saved and opened by one installation, whose own word the file is.)
+    crate::store::own::TEST_SETTINGS.set(Some(dir.join("settings")));
     s.run("file.save", &json!({"path": path})).unwrap();
     // Opened again: the attachment is on disk, read back whole, and the server's copy may go.
     let mut s = Session::empty();

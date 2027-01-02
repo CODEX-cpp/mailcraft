@@ -508,6 +508,8 @@ impl MailApp {
             software_drawing: _,
             own_mailbox: _,
             kept_unconfirmed: _,
+            // (Kept with the opening it was counted for: another is counted anew.)
+            held_changes: _,
             secrets_trouble: _,
             epoch: _,
             control_epoch: _,

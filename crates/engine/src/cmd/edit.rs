@@ -100,7 +100,7 @@ fn refuse_under_composer(s: &Session, redo: bool) -> Result<(), CmdError> {
 /// Whose a Public key is, is the owner's word alone (`keys.confirm`): no step taken by an agent, the
 /// control channel or input it injected brings it back.
 fn refuse_vouching(s: &Session, redo: bool) -> Result<(), CmdError> {
-    if (s.agent.is_some() || s.driven) && s.undo_vouches(redo) {
+    if (s.agent.is_some() || s.by_owner == Some(false)) && s.undo_vouches(redo) {
         return Err(fail("that step would say again whose a Public key is, which only you say, by hand in the window"));
     }
     Ok(())

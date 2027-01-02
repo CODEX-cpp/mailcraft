@@ -58,7 +58,7 @@ fn shown_name(name: &str, email: &str) -> String {
 }
 
 /// `Thursday, October 15, 2026 10:00 AM – 11:00 AM`.
-fn when_text(start: DateTime, end: DateTime, all_day: bool, twelve: bool) -> String {
+pub(crate) fn when_text(start: DateTime, end: DateTime, all_day: bool, twelve: bool) -> String {
     use crate::dates::{clock, long};
     if all_day {
         let last = end.add_minutes(-1).date.max(start.date);

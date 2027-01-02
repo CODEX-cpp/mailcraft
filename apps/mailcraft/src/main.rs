@@ -2114,6 +2114,9 @@ fn main() -> eframe::Result {
         graphics::skips_indirect_validation(cfg!(target_os = "macos"), cfg!(target_arch = "x86_64")),
     );
     let (prefs, settings_unread) = load_prefs();
+    if let Some(settings) = mailcraft_control_key::settings_dir().filter(|_| prefs_enabled()) {
+        launch::note_saves(&settings, prefs.is_some() || settings_unread.is_some());
+    }
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);
     if let Some(window) = restored {

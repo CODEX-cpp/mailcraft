@@ -40,7 +40,13 @@ pub fn pending(mb: &Mailbox, account: Id) -> usize {
 /// The drafts of `account` that wait to go up, each with what is known of it on the server.
 pub(super) fn waiting(mb: &Mailbox, account: Id) -> impl Iterator<Item = (&Message, &ServerDraft)> {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    mb.messages.values().map(AsRef::as_ref).filter(move |m| waits_to_go(m, account, outbox)).filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    let held = mb.from_file.mail;
+    mb.messages
+        .values()
+        .map(AsRef::as_ref)
+        .filter(move |m| !held && waits_to_go(m, account, outbox))
+        .filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
 }
 
 /// Whether `m` is a draft of `account` whose change waits to go ([`waiting`]), `outbox` being the
@@ -187,6 +193,9 @@ fn may_have_clear_copy(mb: &Mailbox, m: &Message, now: i64) -> bool {
 /// ([`mailcraft_model::sync::ClearMarker`]).
 pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    if mb.from_file.mail {
+        return out;
+    }
     // (Those of messages not yet on the mailbox's list first; then the list, in its order, which a
     // look puts each at the end of: every marker gets its turn, CodeRabbit on #1116.)
     let kept: Vec<&String> = mb.clear_markers.iter().filter(|c| c.account == account).map(|c| &c.marker).collect();

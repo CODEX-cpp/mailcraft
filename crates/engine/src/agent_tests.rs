@@ -935,3 +935,19 @@ fn calendar_edit_and_move_questions_name_the_changes() {
     assert!(moved.contains("2027-02-03") && moved.contains("11:00"), "{moved}");
     assert!(matches!(check(&s, "calendar.move", &moved_params, &[]), Verdict::Ask(..)));
 }
+
+/// What a question says of a rule has nothing in it that hides, or turns round, what stands beside it: each
+/// such character is written as its code.
+#[test]
+fn a_line_an_agent_is_shown_hides_and_turns_nothing() {
+    let mut s = sample();
+    let id = s.mailbox.alloc_id();
+    s.mailbox.rules.push(mailcraft_model::Rule {
+        id,
+        conditions: vec![mailcraft_model::Condition::SubjectContains(vec!["ba\u{202e}n\u{200b}k\nnote".into()])],
+        actions: vec![mailcraft_model::Action::Delete],
+        ..Default::default()
+    });
+    let said = describe(&s, "rules.enable", &json!({"id": id, "value": true}));
+    assert!(said.contains("ba<U+202E>n<U+200B>k note") && !said.contains(['\u{202e}', '\u{200b}']), "{said:?}");
+}

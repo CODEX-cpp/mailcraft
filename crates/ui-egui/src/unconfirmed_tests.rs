@@ -46,6 +46,14 @@ fn open(a: &mut MailApp, path: &std::path::Path) {
     a.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
 }
 
+/// Opened as a file this installation wrote last is: what it says is taken as it is.
+fn open_saved_here(a: &mut MailApp, path: &std::path::Path) {
+    let mailbox = mailcraft_engine::store::open(path).unwrap().mailbox;
+    a.session.replace_mailbox(mailbox, Some(path.into()));
+    a.session.path = Some(path.into());
+    a.drop_secrets_if_replaced();
+}
+
 #[test]
 fn a_mailbox_from_a_file_is_unconfirmed_and_nothing_of_it_goes_out() {
     let runs = Arc::new(AtomicUsize::new(0));
@@ -151,19 +159,19 @@ fn a_yes_to_categories_in_a_file_put_in_the_place_of_a_confirmed_one_is_not_the_
     open(&mut a, &path);
     a.execute("ui.confirmServers", json!({})).unwrap();
     put_in_place(true);
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
     // The owner's own yes is kept with the file, over a restart too.
     let id = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().id;
     a.answer_categories(id, true).unwrap();
     a.execute("file.save", json!({})).unwrap();
     a.ui = serde_json::from_value(serde_json::to_value(&a.ui).unwrap()).unwrap();
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, Some(true)));
     // Taken back, an older copy of the file doesn't bring it back.
     a.answer_categories(id, false).unwrap();
     put_in_place(true);
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -186,7 +194,7 @@ fn a_yes_to_calendar_changes_in_a_file_put_in_the_place_of_a_confirmed_one_is_no
     open(&mut a, &path);
     a.execute("ui.confirmServers", json!({})).unwrap();
     put_in_place(true);
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
     // The owner's own yes is kept with the file, over a restart too.
     let id = a.session.mailbox.accounts[0].id;
@@ -194,13 +202,13 @@ fn a_yes_to_calendar_changes_in_a_file_put_in_the_place_of_a_confirmed_one_is_no
     a.note_categories_answers();
     a.execute("file.save", json!({})).unwrap();
     a.ui = serde_json::from_value(serde_json::to_value(&a.ui).unwrap()).unwrap();
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, Some(true)));
     // Taken back, an older copy of the file doesn't bring it back.
     answer_sending(&mut a.session, id, Some(false), None).unwrap();
     a.note_categories_answers();
     put_in_place(true);
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -237,7 +245,7 @@ fn a_yes_of_one_account_is_not_the_twins() {
     mailcraft_engine::cmd::dav_account::answer_sending(&mut a.session, id, Some(true), None).unwrap();
     a.note_categories_answers();
     put_in_place([true, true]);
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert!(!a.is_unconfirmed());
     assert_eq!(answers(&a), [(Some(true), Some(true)), (None, None)]);
     // The hashes as they were kept without the id.
@@ -245,7 +253,7 @@ fn a_yes_of_one_account_is_not_the_twins() {
     let dav = owner.dav.as_ref().unwrap().asked_about(&owner.email);
     let old = vec![digest(owner.sign_in_server(false).as_bytes()), digest(format!("dav calendars\u{1}{dav}").as_bytes())];
     a.ui.confirmed_mailboxes.iter_mut().for_each(|c| c.categories = old.clone());
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!(answers(&a), [(None, None), (None, None)]);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -301,6 +309,21 @@ fn a_yes_is_known_by_the_sign_in_too() {
         change(&mut other);
         assert_ne!(dav_goes_to(&account), dav_goes_to(&other));
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What a file's accounts put into what the owner writes from them is said before they are used.
+#[test]
+fn always_cc_and_signatures_of_a_file_are_said() {
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let (dir, path) = crafted("always-cc", "imap.example.org");
+    open(&mut a, &path);
+    assert!(!a.confirm_servers_question().text.contains("signatures"));
+    let account = a.session.mailbox.accounts.iter_mut().find(|x| x.email == "owner@example.org").unwrap();
+    account.always_cc = vec![mailcraft_model::Address::new("", "mal\u{202e}lory@attacker.example")];
+    account.signature = "Yours".into();
+    let asked = a.confirm_servers_question().text;
+    assert!(asked.contains("mallory@attacker.example") && asked.contains("The signatures in it are the file's."), "{asked}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

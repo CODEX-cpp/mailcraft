@@ -208,6 +208,16 @@ impl PublicKeys {
         self.keys.iter().map(|(a, k)| (a.as_str(), k.as_slice()))
     }
 
+    /// What a mailbox file somebody else wrote says of them is no word of the owner's: none is confirmed,
+    /// chosen, the owner's own or marked Verified until the owner says so here. The keys stay, each as
+    /// the file's word alone ([`KeySource::Unconfirmed`]).
+    pub fn forget_owners_word(&mut self) {
+        for key in self.keys.values_mut().flatten().filter(|k| k.is_owners()) {
+            (key.source, key.verified) = (if key.source.is_owners_word() { KeySource::Unconfirmed } else { key.source }, false);
+            self.revision = fresh_revision();
+        }
+    }
+
     /// This set of keys' revision: another set, or this one once it has changed, has another.
     pub fn revision(&self) -> u64 {
         self.revision

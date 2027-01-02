@@ -39,6 +39,8 @@ mod said;
 mod said_tests;
 #[cfg(test)]
 mod shown_tests;
+#[cfg(test)]
+mod undone_sends_tests;
 
 mod others;
 use others::drafts_said;
@@ -908,6 +910,11 @@ const NEVER: &[&str] = &[
     // The owner's own answer to whether what is changed here goes to an account's calendar and
     // contacts servers (#209): an agent never gives it, asked or not.
     "ui.davSend",
+    // Nor their yes to the changes a mailbox file had queued for its servers, some of which write
+    // to other people.
+    "sync.sendHeldChanges",
+    // Nor to what such a file's rules and Blocked Senders do to their mail.
+    "sync.useFileRules",
     // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
     "ui.removeAllData",
     // Another program (the file manager) started on the owner's screen, as for an attachment
@@ -1022,6 +1029,16 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     let Some(base) = access(id) else { return Access::Never };
     if id == "calendar.paste" {
         return paste_access(s, params);
+    }
+    // What came with a mailbox file goes by the owner's word alone, whatever was allowed in advance.
+    let class = match base {
+        Access::Owner(c) | Access::Asked(c) => Some(c),
+        _ => matches!(id, "edit.undo" | "edit.redo").then_some(Class::Send),
+    };
+    if let Some(c) = class
+        && crate::cmd::from_file::asks_owner(s, id, params)
+    {
+        return Access::Asked(c);
     }
     let sends = p::bool(params, "send") == Some(true);
     // An appointment's window with changes the owner hasn't saved closes with the appointment
@@ -3767,6 +3784,17 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     // A category new on a list kept in step with Outlook, which the call gives an item or a rule
     // gives mail, is made there too (#661).
     what.push_str(&made_in_outlook_suffix(s, id, &bare));
+    // What came with a mailbox file isn't known to be the owner's: the question says so.
+    if crate::cmd::from_file::sends_held(s, id, &bare) {
+        what.push_str("; this message came with the mailbox file and is held until the owner lets it go");
+        if crate::cmd::from_file::may_go_twice(s, id, &bare) {
+            what.push_str(", and it may have been sent already");
+        }
+    } else if crate::cmd::from_file::sends_unasked(s, id, &bare) {
+        what.push_str("; this message was not written here since the mailbox file was opened: it came with the file, or was here before an update");
+    } else if crate::cmd::from_file::lets_go(s, id, &bare) {
+        what.push_str("; rules that came with the mailbox file are off until the owner lets them run");
+    }
     // Another mailbox in view closes the message the owner is writing (#494); what isn't saved of
     // it goes to Drafts first, unless it is let go of (`discard`, #470).
     if matches!(id, "file.new" | "file.open") && owner_writing_any(s) {
@@ -4325,6 +4353,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
             // Send for an appointment, as for a message below.
             does.extend(events_onto_text(s, &events));
+            // Send for a message: it is in the line to be sent again. (Every one, and everyone it goes to:
+            // a yes is to each of them, and more than can be read is refused.)
+            does.extend(s.undo_sends_mail(redo).iter().map(|(m, _)| match m.send_at {
+                Some(at) => format!("sends {}, not before {}", sent_text(s, m), clock::send_time(s, at)),
+                None => format!("sends {}", sent_text(s, m)),
+            }));
             if !places.is_empty() {
                 // Send for a message (#566): it waits again to be made on another account's server.
                 does.push(format!("puts mail back on its way onto the server of {}", servers_named(s, &places)));
@@ -5157,7 +5191,23 @@ pub(crate) fn sends_events(before: &Mailbox, after: &Mailbox) -> bool {
     new_sends(before, after).next().is_some()
 }
 
-/// What a command did that its grant didn't cover: mail put into an Outbox (it would be sent),
+/// The messages that go in `after` and didn't in `before`, or go sooner: in a folder mail is sent from, held
+/// by nothing, with an earlier time to go or none. Whatever made the one of the other, a command, an undo or a
+/// redo, it sends them: the one rule for each.
+pub(crate) fn put_on_their_way(before: &Mailbox, after: &Mailbox) -> Vec<std::sync::Arc<mailcraft_model::Message>> {
+    // (None: as soon as mail is sent.)
+    let goes = |mb: &Mailbox, m: &mailcraft_model::Message| (mb.is_send_queue(m.folder) && mb.may_go(m)).then(|| m.send_at.unwrap_or(i64::MIN));
+    let changed = after.messages.changes(&before.messages).into_iter();
+    changed
+        .filter_map(|(_, was, now)| {
+            let then = goes(after, now?)?;
+            let sooner = was.and_then(|m| goes(before, m)).is_none_or(|at| then < at);
+            if sooner { now.cloned() } else { None }
+        })
+        .collect()
+}
+
+/// What a command did that its grant didn't cover: mail put into an Outbox or on its way there (it would be sent),
 /// or messages gone for good. Checked by [`Session::run`](crate::Session::run) for agents.
 /// `writing`: the draft of the message being written before it.
 pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, writing: Option<Id>, allow: &[Class]) -> Option<Class> {
@@ -5168,7 +5218,7 @@ pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, writing: Opt
                 .messages
                 .iter()
                 .any(|(id, m)| outboxes.contains(&m.folder) && !before.messages.get(id).is_some_and(|b| outboxes.contains(&b.folder)));
-            if new_out {
+            if new_out || !put_on_their_way(before, after).is_empty() {
                 return Some(Class::Send);
             }
         }

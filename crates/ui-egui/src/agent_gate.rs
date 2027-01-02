@@ -157,7 +157,7 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
         // downloaded, and is answered then (`graph_fetch::agents`).
         Verdict::Run if warnings.is_empty() => match crate::graph_fetch::agents::wait(app, &req.reply, id, &params, allow) {
             Some(waits) => waits,
-            None => run(app, id, params, allow, None),
+            None => run(app, id, params, allow, None, false),
         },
         Verdict::Run => {
             let what = agent::describe(&app.session, id, &params);
@@ -352,7 +352,8 @@ fn changing_in_the_dialog(app: &MailApp) -> Option<mailcraft_model::Id> {
 /// command take away an appointment the owner is changing: in that form, or in a window unless
 /// the owner said yes to what the window would lose (`unsaved`).
 /// `only`: of a folder's messages and folders, the command takes none but these (the owner's yes, AU3-24).
-pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+/// `yes`: the owner was asked about this very command, and said yes.
+pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>, yes: bool) -> Outcome {
     // Encrypt is turned off for a message only by the owner's own hand (#30 part 7): an agent's
     // command is refused here too, on whatever path it reached here (CodeRabbit on #1116).
     if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
@@ -372,6 +373,7 @@ pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], o
         changing.push(item);
     }
     app.session.agent = Some(allow.to_vec());
+    app.session.by_owner = Some(yes);
     app.session.owner_changing = changing;
     app.session.only_shown = only;
     let owner = app.windows.dialog_for;
@@ -380,7 +382,7 @@ pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], o
     if asked && id == "ui.dialog" && r.is_ok() {
         app.show_next_dialog();
     }
-    app.session.agent = None;
+    (app.session.agent, app.session.by_owner) = (None, None);
     app.session.owner_changing = Vec::new();
     app.session.only_shown = None;
     if let Some(form) = owners {
@@ -522,7 +524,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
                     _ => None,
                 };
                 match crate::send_warnings::answered_for_agent(app, (&a.warnings, &a.recipients), params, said == Answer::MoveToBcc) {
-                    Ok(params) => run(app, &a.id, params, &allow, only),
+                    Ok(params) => run(app, &a.id, params, &allow, only, true),
                     Err(why) => err(why),
                 }
             }
@@ -531,7 +533,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
                     Ok(agent::bind::Reach::Only(only)) => Some(only),
                     _ => None,
                 };
-                run(app, &a.id, params, &allow, only)
+                run(app, &a.id, params, &allow, only, true)
             }
             Verdict::Refuse(why) => err(why),
             Verdict::Ask(..) => err(format!("`{}` would now do more than the owner was asked about; nothing was done", a.id)),

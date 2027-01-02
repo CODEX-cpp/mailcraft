@@ -269,7 +269,7 @@ fn labs_mark(ctx: &egui::Context, dark: bool) -> Option<egui::TextureHandle> {
 pub struct Question {
     pub title: String,
     pub text: String,
-    /// The button that goes ahead (`Delete`, `Empty`, `Remove`).
+    /// The button that goes ahead (`Delete`, `Empty`, `Remove`). Empty: there is none, only the way back.
     pub action: String,
     /// What going ahead adds to the command's parameters; nothing (`null`) for a question whose
     /// only answer is yes, which is noted as `"confirmed": true` and asks nothing more.
@@ -684,6 +684,9 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // The changes that came with it: what goes, and to whom.
+        "sync.sendHeldChanges" => Some(app.send_held_changes_question()),
+        "sync.useFileRules" => Some(app.use_file_rules_question()),
         // Every sign-in of a removed Microsoft account: what else stops.
         "ui.endMicrosoftSessions" => crate::microsoft_removed::question(app),
         // Pictures that https didn't bring, by plain http: who can see it.
@@ -1866,6 +1869,8 @@ const NOTICES_SHOWN: usize = 12;
 const PEOPLE_SHOWN: usize = 6;
 /// About how many lines of a batch question's list show at once: the rest scroll.
 const LISTING_ROWS: f32 = 8.5;
+/// The most items of a question's list laid out whole; a longer one only where it is in view.
+const LISTING_WHOLE: usize = 200;
 
 /// What a batch question says: what the batch does, then each item it names, grouped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1895,6 +1900,34 @@ pub(crate) struct ListItem {
 }
 
 impl Listing {
+    /// Its lines, each with how far it is indented, when there are too many of them (or one is too
+    /// long) to lay out whole at every frame.
+    /// Each is broken to fit the width `room` by what `wide` says a character takes, so that nothing of it is
+    /// cut however wide its letters are.
+    pub(crate) fn long_rows(&self, room: f32, mut wide: impl FnMut(char) -> f32) -> Option<Vec<(i8, &str)>> {
+        let items = || self.groups.iter().flat_map(|g| &g.items);
+        let long =
+            items().nth(LISTING_WHOLE).is_some() || items().any(|i| i.what.len().max(i.to.as_ref().map_or(0, String::len)) > LISTING_WHOLE * 20);
+        long.then(|| {
+            let mut rows = Vec::new();
+            for group in &self.groups {
+                let mut broken = |by: i8, text| {
+                    for piece in pieces(text, room - f32::from(by), &mut wide) {
+                        rows.push((by, piece));
+                    }
+                };
+                broken(0, group.heading.as_str());
+                for item in &group.items {
+                    broken(12, item.what.as_str());
+                    if let Some(to) = &item.to {
+                        broken(28, to.as_str());
+                    }
+                }
+            }
+            rows
+        })
+    }
+
     /// All of it as text, a line for each heading, item and list of people, indented as it is
     /// drawn: the question's `text`, which the control channel reports.
     pub(crate) fn plain(&self) -> String {
@@ -1913,6 +1946,30 @@ impl Listing {
         }
         out
     }
+}
+
+/// `text` in pieces no wider than `room`, broken at a space where there is one. (A character wider than
+/// that is a piece of its own.)
+fn pieces<'t>(text: &'t str, room: f32, wide: &mut impl FnMut(char) -> f32) -> Vec<&'t str> {
+    let mut out = Vec::new();
+    let (mut from, mut taken, mut space) = (0usize, 0.0f32, None);
+    for (at, c) in text.char_indices() {
+        let w = wide(c);
+        if taken + w > room && at > from {
+            // (What follows the space it is broken at starts the next piece.)
+            let cut = space.filter(|s| *s > from).unwrap_or(at);
+            out.extend(text.get(from..cut));
+            from = cut;
+            taken = text.get(cut..at).unwrap_or_default().chars().map(&mut *wide).sum();
+            space = None;
+        }
+        taken += w;
+        if c == ' ' {
+            space = Some(at.saturating_add(1));
+        }
+    }
+    out.extend(text.get(from..).filter(|rest| !rest.is_empty()));
+    out
 }
 
 /// How an account is named where its server is said to write to people: its address (its name
@@ -2109,29 +2166,48 @@ fn listing_ui(ui: &mut Ui, t: &Tokens, listing: &Listing) {
             style.visuals.widgets.inactive.bg_fill = crate::widgets::scroll_ink(t);
             style.visuals.widgets.hovered.bg_fill = t.text;
             style.visuals.widgets.active.bg_fill = t.accent;
-            egui::ScrollArea::vertical()
+            let area = egui::ScrollArea::vertical()
                 .max_height(LISTING_ROWS * line)
                 .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-                .show(ui, |ui| {
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
+            // A list as long as a file makes it: only the lines in view are laid out, each cut to
+            // the width beforehand, so that every one can be read.
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let room = ui.available_width() - ui.spacing().scroll.allocated_width() - 4.0;
+            // (A width is asked of the font once a character, whatever the list's length.)
+            let (ctx, mut widths) = (ui.ctx().clone(), std::collections::HashMap::new());
+            let wide = |c: char| *widths.entry(c).or_insert_with(|| ctx.fonts_mut(|f| f.glyph_width(&font, c)));
+            if let Some(rows) = listing.long_rows(room, wide) {
+                area.show_rows(ui, line - gap, rows.len(), |ui, seen| {
                     ui.spacing_mut().item_spacing.y = gap;
-                    for (i, group) in listing.groups.iter().enumerate() {
-                        if i > 0 {
-                            ui.add_space(6.0);
-                        }
-                        ui.add(egui::Label::new(egui::RichText::new(group.heading.as_str()).font(semibold(13.0)).color(t.text)).wrap());
-                        for item in &group.items {
-                            indented(ui, 12, |ui| {
-                                ui.add(egui::Label::new(egui::RichText::new(item.what.as_str()).color(t.text)).wrap());
-                            });
-                            if let Some(to) = &item.to {
-                                indented(ui, 28, |ui| {
-                                    ui.add(egui::Label::new(egui::RichText::new(to.as_str()).color(t.text_dim)).wrap());
-                                });
-                            }
-                        }
+                    for (by, text) in rows.get(seen).unwrap_or_default() {
+                        let ink = if *by == 28 { t.text_dim } else { t.text };
+                        indented(ui, *by, |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(*text).color(ink)).extend());
+                        });
                     }
                 });
+                return;
+            }
+            area.show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = gap;
+                for (i, group) in listing.groups.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(6.0);
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(group.heading.as_str()).font(semibold(13.0)).color(t.text)).wrap());
+                    for item in &group.items {
+                        indented(ui, 12, |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(item.what.as_str()).color(t.text)).wrap());
+                        });
+                        if let Some(to) = &item.to {
+                            indented(ui, 28, |ui| {
+                                ui.add(egui::Label::new(egui::RichText::new(to.as_str()).color(t.text_dim)).wrap());
+                            });
+                        }
+                    }
+                }
+            });
         });
 }
 
@@ -3586,6 +3662,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                                 picked = Some(with.clone());
                             }
                         }
+                        if ask.action.is_empty() {
+                            return;
+                        }
                         let action = if ask.permanent {
                             crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))
                         } else {
@@ -3614,7 +3693,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             if close && picked.is_none() && matches!(command.as_str(), "ui.replaceStoredMailbox" | "file.new" | "file.open") {
                 app.stored_copy = None;
             }
-            if let Some(with) = picked {
+            if let Some(with) = picked.filter(|_| app.owners_yes(command)) {
                 close = true;
                 let command = command.clone();
                 // The cut this question's paste was about, if it was: only the yes that goes
