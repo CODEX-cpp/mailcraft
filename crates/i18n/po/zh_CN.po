@@ -1363,7 +1363,7 @@ msgstr "账户设置"
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Account Settings…"
-msgstr "帐户设置…"
+msgstr "账户设置…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -15413,7 +15413,7 @@ msgstr "仅针对屏幕上的行。开启流量节省程序时，只显示已保
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
-msgstr "仅适用于此帐户：无论如何，其邮件和登录都会加密，并且始终检查服务器的证书。"
+msgstr "仅适用于此账户：无论如何，其邮件和登录都会加密，并且始终检查服务器的证书。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -15910,7 +15910,7 @@ msgstr "再次打开页面"
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
-msgstr "打开此帐户的设置，可在其中仅为此帐户允许或停止较旧的加密。"
+msgstr "打开此账户的设置，可在其中仅为此账户允许或停止较旧的加密。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -24660,7 +24660,7 @@ msgstr[0] "{account} 的服务器通知 {n} 位受邀者，让他们知道已取
 #: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "The server offers only older encryption, which this account doesn't use."
-msgstr "服务器仅提供较旧的加密，而此帐户不使用它。"
+msgstr "服务器仅提供较旧的加密，而此账户不使用它。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25614,7 +25614,7 @@ msgstr "此账户不使用 Microsoft 登录"
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
-msgstr "此帐户不使用较旧的加密。如果其服务器不提供更新的加密，MailCraft 将无法连接。"
+msgstr "此账户不使用较旧的加密。如果其服务器不提供更新的加密，MailCraft 将无法连接。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -25692,7 +25692,7 @@ msgstr "此账户只能查看共享邮箱的日历“{name}”：邮箱所有者
 #: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
-msgstr "此帐户可以使用较旧的加密，因为其服务器没有提供更新的加密。它比当前服务器提供的加密弱。"
+msgstr "此账户可以使用较旧的加密，因为其服务器没有提供更新的加密。它比当前服务器提供的加密弱。"
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -27808,7 +27808,7 @@ msgstr "使用我自己的工作时间"
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Use older encryption for this account"
-msgstr "对此帐户使用较旧的加密"
+msgstr "对此账户使用较旧的加密"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
