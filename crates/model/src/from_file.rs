@@ -598,6 +598,8 @@ fn claims(m: &Message, noted: bool) -> bool {
         sent_here: _,
         sent_kept: _,
         sent_kept_by: _,
+        // (What it was sent as, when its server files it under another id.)
+        sent_id: _,
         // Who sent it, or put it there, for the warnings about senders; what a file says a server took from
         // here is taken back (`from_file::hold`).
         by_agent: _,

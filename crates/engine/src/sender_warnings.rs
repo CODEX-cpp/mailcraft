@@ -503,7 +503,7 @@ impl Session {
 
     /// Whether `m`, from an address of the owner's, is known to be a message they sent: this program had a
     /// message of its Message-ID, from that address and with the very body, taken by a server to be sent
-    /// ([`Message::went_from_here`]). The Message-ID alone says nothing, as whoever got the message knows
+    /// ([`Message::went_from_here`]; its server may file it under another id, #2864). The Message-ID alone says nothing, as whoever got the message knows
     /// it; nor does a message's lying in Sent Items, where an import or an agent may have put it.
     fn sent_by_the_owner(&self, m: &Message) -> bool {
         let bare = |id: &str| id.trim().trim_matches(['<', '>']).to_string();
@@ -516,7 +516,7 @@ impl Session {
         self.mailbox
             .messages
             .values()
-            .filter(|o| o.went_from_here && !o.draft && bare(&o.message_id) == id)
+            .filter(|o| o.went_from_here && !o.draft && (bare(&o.message_id) == id || bare(&o.sent_id) == id))
             .filter(|o| o.from.email.trim().eq_ignore_ascii_case(m.from.email.trim()))
             .take(4)
             .filter_map(|o| self.loaded_message(o.id).ok())

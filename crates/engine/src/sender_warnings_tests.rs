@@ -445,6 +445,14 @@ fn mail_the_owner_sent_from_here_is_known_by_having_been_sent() {
     assert!(!warned(&mut s, "Back"));
     assert!(warned(&mut s, "Forged"), "a Message-ID alone says nothing");
 
+    // Its server files it under another id: known by the one it was sent with.
+    for (sent_id, known) in [("", false), ("one@lumen.example", true)] {
+        let m = s.mailbox.message_mut(filed).unwrap();
+        (m.message_id, m.sent_id) = ("filed@server.example".into(), sent_id.into());
+        s.mailbox_changed();
+        assert_eq!(!warned(&mut s, "Back"), known, "{sent_id:?}");
+    }
+
     // A mailbox file an agent opens can't say it either.
     let mut file = serde_json::to_value(&s.mailbox).unwrap();
     assert!(file.to_string().contains("wentFromHere"));
