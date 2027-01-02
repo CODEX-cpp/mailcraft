@@ -449,6 +449,53 @@ fn the_owners_mail_goes_after_the_update_and_every_day_after() {
     }
 }
 
+/// What 0.19.0 left in an Outbox, in every shape its Send leaves it in, also in an Outbox that 0.8.0 or before
+/// bound to a server's folder: read again it is as it was, held for nothing, and goes with the one yes.
+#[test]
+fn a_queue_as_an_earlier_version_left_it_is_read_as_it_is_and_goes() {
+    use mailcraft_model::sync::{ServerDraft, ServerMessage};
+    for kind in KINDS {
+        for bound in [false, true] {
+            let (mut s, account, _) = in_step(kind);
+            let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+            let f = s.mailbox.folder_mut(outbox).unwrap();
+            if bound && kind == AccountKind::Imap {
+                f.remote = "Outbox".into();
+            } else if bound {
+                f.server = Some(ServerFolder { id: "f-Outbox".into(), name: "Outbox".into(), ..Default::default() });
+            }
+            let mut shapes = vec![("New", None, None), ("Delayed", None, None)];
+            if matches!(kind, AccountKind::Microsoft | AccountKind::Exchange) {
+                // (A draft only kept here, one its server has, and one begun in another program.)
+                let there = || Some(ServerMessage { id: "AAkD1".into(), folder: "f-Drafts".into(), ..Default::default() });
+                let draft = |marker: &str, pending| Some(ServerDraft { marker: marker.into(), pending, saves: 1, ..Default::default() });
+                shapes.extend([
+                    ("Draft here", None, draft("m-1", true)),
+                    ("Draft there", there(), draft("m-2", true)),
+                    ("Draft gone up", there(), draft("m-3", false)),
+                    ("Draft from elsewhere", there(), draft("", true)),
+                ]);
+            }
+            let mut subjects = Vec::new();
+            for (subject, server, draft) in shapes {
+                let mut m = letter(subject, outbox, account, &json!({}));
+                m.send_at = (subject == "Delayed").then_some(NOW - 5);
+                (m.server, m.server_draft) = (server, draft);
+                s.mailbox.add_message(m).unwrap();
+                subjects.push(subject.to_string());
+            }
+            subjects.sort_unstable();
+            let was = s.mailbox.clone();
+            s.mailbox = reopened(&s.mailbox);
+            assert!(s.mailbox.messages == was.messages, "{kind:?}, bound: {bound}");
+            hold(&mut s.mailbox, Known::UPDATED);
+            assert_eq!((super::held_mail(&s.mailbox).len(), super::stays(&s).len()), (subjects.len(), 0), "{kind:?}, bound: {bound}");
+            yes(&mut s, "sync.sendHeldChanges", json!({"all": true})).unwrap();
+            assert_eq!(taken(&mut s), subjects, "{kind:?}, bound: {bound}");
+        }
+    }
+}
+
 /// One mailbox used on two computers by turns: what the other one left waiting is asked about at each turn,
 /// goes with the yes, and what is written here goes with Send.
 #[test]
