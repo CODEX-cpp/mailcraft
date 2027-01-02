@@ -1156,8 +1156,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   only after a second on screen and in focus (no second again once the owner typed in a message
   that had been), and never by a touch through or under another app's window (`OutsideQuestion.kt`).
   An answer begun with Reply on a notification is such a message too. An app that keeps a window over
-  MailCraft can so hold these up, which the phone says; it can't answer them. This is said, and
-  tested, of what another app hands over, and of nothing else.
+  MailCraft can so hold these up, which the phone says; it can't answer them. This holds,
+  and is tested, for what another app hands over.
 - **Idle connections to the loopback ports.** Any user of the computer can connect to the hand-over's
   port and the control port. A connection that has not shown the key gets little: at most 16 per
   port at a time, and one more takes the place of the one that has waited longest, so that idle
