@@ -1163,6 +1163,8 @@ fn a_switch_that_fails_at_once_opens_one_message_box() {
     // (A mailbox that isn't kept in a file has nowhere for its copy.)
     app.session.path = None;
     let mut h = window(app);
+    // (Read first: a question that just came up isn't answered yet.)
+    h.run_steps(45);
     click(&mut h, "Switch");
     h.run_steps(2);
     assert_eq!(page(&h), Some("refused"));
@@ -1179,7 +1181,7 @@ fn a_switch_that_fails_at_once_opens_one_message_box() {
     }
     h.state_mut().set_dialog(Some(crate::dialogs::Dialog::GraphSwitch { account }));
     h.state_mut().session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::NotAsked;
-    h.run_steps(2);
+    h.run_steps(45);
     click(&mut h, "Switch");
     h.run_steps(2);
     assert_eq!(page(&h), Some("refused"));
@@ -1214,7 +1216,7 @@ fn a_called_switch_that_fails_opens_no_message_box() {
     assert_eq!(page(&h), None);
     // A call while the owner's own copy is written doesn't take their box away.
     h.state_mut().set_dialog(Some(crate::dialogs::Dialog::GraphSwitch { account }));
-    h.run_steps(2);
+    h.run_steps(45);
     click(&mut h, "Switch");
     for command in ["ui.switchToGraph", "account.graphSwitch"] {
         h.state_mut().execute(command, json!({"account": account, "answer": "switch"})).unwrap_err();
