@@ -1373,7 +1373,7 @@ fn take_key(input: &mut egui::InputState, modifiers: Modifiers, key: Key) -> boo
 }
 
 /// The viewport of the window numbered `id`, where it is a window of the system.
-fn viewport_of(id: u64) -> egui::ViewportId {
+pub(crate) fn viewport_of(id: u64) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(("mailcraft-window", id))
 }
 

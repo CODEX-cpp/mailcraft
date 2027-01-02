@@ -700,3 +700,49 @@ fn a_grant_opens_only_the_dialogs_that_do_no_more() {
         }
     }
 }
+
+/// A form is judged by what it is filled in with: a rule that puts mail onto another account's server needs
+/// `send`, as `rules.add` does, and a rule already in the list with a button that would do so too.
+#[test]
+fn a_form_is_judged_by_what_it_is_filled_in_with() {
+    let mut h = furnished(false);
+    let app = h.state_mut();
+    let id = app.session.rows().first().map(|r| r.id).unwrap();
+    let own = app.session.mailbox.message(id).unwrap().folder;
+    let other = app.execute("account.add", json!({"email": "elsewhere@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let there = app.session.mailbox.folder_of_kind(other, mailcraft_model::FolderKind::Inbox).unwrap();
+    let mut open = |folder: u64, allow: &[Class]| {
+        let what = json!({"name": "rules", "id": id, "folder": folder});
+        let Ok(said) = agent(h.state_mut(), "ui.dialog", what, allow.to_vec()) else { panic!("asked about") };
+        let up = h.state().dialog.is_some();
+        assert_eq!(said["ok"], up, "{said}");
+        h.state_mut().set_dialog(None);
+        up
+    };
+    let all = Class::ALL;
+    let without_send: Vec<Class> = all.iter().copied().filter(|c| *c != Class::Send).collect();
+    assert!(open(own, &without_send), "within the account");
+    assert!(!open(there, &[Class::Settings]) && !open(there, &without_send));
+    assert!(open(there, &all));
+}
+
+/// An agent's read while the owner is asked about a message doesn't save it behind the question.
+#[test]
+fn a_read_while_the_owner_is_asked_saves_nothing() {
+    for asked in [true, false] {
+        let mut h = window();
+        let app = h.state_mut();
+        new_message(app, "The owner's");
+        app.execute("compose.set", json!({"body": "Half a thought"})).unwrap();
+        if asked {
+            let _ = app.run("compose.close", json!({}));
+            assert!(agent_gate::asks(app), "Unsaved Message");
+        }
+        app.draft_saved_at = Some(app.session.now() - 3600);
+        let saved = |app: &MailApp| app.session.mailbox.messages.values().filter(|m| m.draft && m.subject == "The owner's").count();
+        let before = saved(app);
+        let Ok(said) = agent(app, "mail.list", json!({}), Vec::new()) else { panic!("asked about") };
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(saved(app) - before, usize::from(!asked), "asked: {asked}");
+    }
+}

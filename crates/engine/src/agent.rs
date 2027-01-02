@@ -2458,6 +2458,10 @@ fn also_besides(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Clas
             }
             more
         }
+        // A message that waits in an Outbox goes without the file.
+        "mail.removeAttachment" if class == Class::Delete && attachment_named(s, params).is_some_and(|(m, _)| s.mailbox.is_send_queue(m.folder)) => {
+            vec![Class::Send]
+        }
         // Its server invites everybody in what is moved there.
         "calendar.moveToAccount" if class != Class::Send && p::bool(params, "send") == Some(true) => vec![Class::Send],
         // Moved among the contacts a server keeps, what an agent made or changed is
@@ -5193,18 +5197,19 @@ pub(crate) fn sends_events(before: &Mailbox, after: &Mailbox) -> bool {
     new_sends(before, after).next().is_some()
 }
 
-/// The messages that go in `after` and didn't in `before`, or go sooner: in a folder mail is sent from, held
-/// by nothing, with an earlier time to go or none. Whatever made the one of the other, a command, an undo or a
-/// redo, it sends them: the one rule for each.
+/// The messages that go in `after` and didn't in `before`, go sooner, or go as something else
+/// ([`crate::undo::outbox::sent_otherwise`]): in a folder mail is sent from, held by nothing, with an
+/// earlier time to go or none. Whatever made the one of the other, a command, an undo or a redo, it sends
+/// them: the one rule for each.
 pub(crate) fn put_on_their_way(before: &Mailbox, after: &Mailbox) -> Vec<std::sync::Arc<mailcraft_model::Message>> {
     // (None: as soon as mail is sent.)
     let goes = |mb: &Mailbox, m: &mailcraft_model::Message| (mb.is_send_queue(m.folder) && mb.may_go(m)).then(|| m.send_at.unwrap_or(i64::MIN));
     let changed = after.messages.changes(&before.messages).into_iter();
     changed
         .filter_map(|(_, was, now)| {
-            let then = goes(after, now?)?;
-            let sooner = was.and_then(|m| goes(before, m)).is_none_or(|at| then < at);
-            if sooner { now.cloned() } else { None }
+            let (then, now) = (goes(after, now?)?, now?);
+            let same = was.is_some_and(|m| goes(before, m).is_some_and(|at| then >= at) && !crate::undo::outbox::sent_otherwise(m, now));
+            (!same).then(|| now.clone())
         })
         .collect()
 }

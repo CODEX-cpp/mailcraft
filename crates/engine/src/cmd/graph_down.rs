@@ -369,6 +369,13 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             None if in_drafts && !released && mb.sent_draft_left(account, &there.message_id, &there.server.id) => {}
             None => {
                 let mut message = new_message(folder, &page.folder, there);
+                // (The server's version of a draft an agent wrote that was changed in both places.)
+                message.agent_started = message.draft
+                    && mb.messages.values().any(|m| {
+                        m.agent_started
+                            && m.account == account
+                            && m.server_draft.as_ref().is_some_and(|d| !d.other.is_empty() && d.other == there.server.id)
+                    });
                 message.server_attachments = message.server_attachments.filter(|_| answers);
                 message.parts_sealed = mb.account(account).is_some_and(|a| a.encrypted_bodies);
                 // New to this mailbox and in Sent Items, it was sent: Exchange files the copy of a

@@ -859,7 +859,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   brings up none of these questions by name. By default no command of an agent's brings up a dialog that can
   change anything; one that was allowed everything a dialog can do may open it, except over a message the owner
   has written in, and never Search Commands, which runs any command (`Dialog::runs`, which names every dialog
-  and what it runs, and `agent_gate::dialog_refused`). A question that comes up by
+  and what it runs with what it is filled in with, and `agent_gate::dialog_refused`). A question that comes up by
   its input or by a page the owner let it open goes by itself, as a no, when nobody answers. Discard is
   for the message it was asked about, as it was written then, and Send unencrypted likewise: one that
   changed meanwhile is asked about anew, and one that is gone leaves nothing to discard
@@ -874,7 +874,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   closed, an item of the calendar it changed. Every button that mails something has one judge. Pressed with the
   keyboard for what is marked, it asks first: for a message with whom it goes to, Bcc too, and its subject, with
   no answer on Enter and a yes for the message as it was then. A click counts only once the button has stood in
-  front in one place for half a second since it came and since the agent's last change. What an agent's input
+  front in one place, in its own window, for half a second since it came and since the agent's last change. What an agent's input
   presses is asked about whatever it would mail. What the owner wrote and no agent touched is asked about no more
   than before (`agent_gate.rs`: `mark_changed`, `send_pressed`, `send_question`; tests in `agent_send_tests.rs`;
   `send_routes_tests.rs` goes over every command that mails something).

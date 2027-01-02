@@ -16,4 +16,4 @@
 - The switch of an account to Microsoft Graph waits until you have answered for the changes that came with a mailbox file.
 - Send Again on a message with a Send time yet to come says that it keeps that time.
 - `mailcraft-cli sync` refuses a mailbox file written somewhere else, or an earlier copy, that has mail or changes waiting, or rules that sort arriving mail, unless you add `--mine` to say that all of it is yours.
-- A mailbox file that came from somewhere else brings no trust in Public keys: the keys stay, but none is confirmed or Verified until you say so here. Your own mailbox keeps them. If you move your mailbox to another computer, confirm the keys there once more.
+- A mailbox file that came from somewhere else brings no trust in Public keys: the keys stay, but none is confirmed or Verified until you say so here. Your own mailbox keeps them. If you move your mailbox to another computer, confirm the keys there once more; if you use one file on two computers, you confirm them again each time it changes computers.

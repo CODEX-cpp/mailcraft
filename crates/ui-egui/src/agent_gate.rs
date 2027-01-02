@@ -428,7 +428,9 @@ pub(crate) fn send_pressed(app: &mut MailApp, site: &'static str, item: Item, bu
     let mut answers = true;
     if agents {
         let about = Some((item, app.brought.touched.get(&item).copied().unwrap_or(0)));
-        let key = egui::Id::unique(("agents-send", site, layer));
+        // (Each window of the system has one of its own: they all draw on one layer. Another item in the same
+        // place starts the wait again.)
+        let key = egui::Id::unique(("agents-send", site, layer, ctx.viewport_id()));
         let (was, mut on, mut pressed) = ctx.data(|d| d.get_temp::<Seen>(key)).unwrap_or_default();
         if was != about {
             (on, pressed) = (OnScreen::default(), false);
@@ -762,7 +764,9 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, params: Value, allow:
     }
     // What the owner is writing is saved first when that is due: not while a question is up, whose
     // yes is for the messages as they are now.
-    app.save_due_drafts();
+    if !held(app) {
+        app.save_due_drafts();
+    }
     // The question names the people the window would write to, as the form has them now.
     if id == "ui.eventWindow" && params.is_object() {
         let people = crate::windows::event_window_people(app, &params);

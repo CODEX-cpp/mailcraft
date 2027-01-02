@@ -538,12 +538,13 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
 pub fn keep_twice(mb: &mut Mailbox, here: Id, there: Option<Message>) -> Option<Id> {
     let tag = mb.draft_tag();
     let m = mb.message_mut(here).ok()?;
-    let key = m.server.as_ref().map(|s| s.change_key.clone()).unwrap_or_default();
+    let (key, other) = m.server.as_ref().map(|s| (s.change_key.clone(), s.id.clone())).unwrap_or_default();
     super::mail::check_again::no_words_come(m);
     m.server = None;
     if let Some(sd) = m.server_draft.as_mut() {
         sd.synced = None;
         sd.pending = true;
+        sd.other = other;
         sd.saves = sd.saves.saturating_add(1);
         sd.marker = marker(&tag, here, fingerprint(key.as_bytes()) ^ u64::from(sd.saves));
     }
