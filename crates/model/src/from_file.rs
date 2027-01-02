@@ -1191,6 +1191,7 @@ impl Mailbox {
                 saves: _,
                 theirs: _,
                 earlier: _,
+                other: _,
             } = draft;
             if draft.pending && !queued {
                 see(Waits::new(HeldKind::Draft, m.id, m.account, &m.subject, HeldAct::Change));

@@ -34,6 +34,8 @@ const STEPS: &[(&str, Step)] = &[
     // The other way: the undo of taking a message out of the line puts it back in it.
     ("mail.cancelSend", Run(|s| json!({"id": waiting(s, None, "")}))),
     ("mail.delete", Run(|s| json!({"id": waiting(s, None, "")}))),
+    // It goes either way, and at the same time, with the file or without.
+    ("mail.removeAttachment", Run(|s| json!({"id": with_a_file(s, account(s)), "index": 0}))),
     ("calendar.forward", Run(|s| json!({"id": meeting(s), "to": "cy@example.net", "send": true}))),
     ("calendar.respond", Run(|s| json!({"id": meeting(s), "response": "accept", "send": true}))),
     (
@@ -65,6 +67,16 @@ fn written(s: &mut Session) -> Value {
 /// A message in the Outbox, to go at `at`, or held.
 fn waiting(s: &mut Session, at: Option<i64>, held: &str) -> Id {
     put(s, FolderKind::Outbox, |m| (m.send_at, m.held) = (at, held.to_string()))
+}
+
+/// A message of `of` in its Outbox, to go tomorrow with a file.
+fn with_a_file(s: &mut Session, of: Id) -> Id {
+    let id = waiting(s, Some(NOW + DAY), "");
+    let folder = s.mailbox.folder_of_kind(of, FolderKind::Outbox).unwrap();
+    let m = s.mailbox.message_mut(id).unwrap();
+    (m.account, m.folder) = (of, folder);
+    m.attachments.push(mailcraft_model::Attachment::new("wrong.pdf", "application/pdf", b"%PDF".to_vec()));
+    id
 }
 
 fn letter(s: &mut Session) -> Id {
@@ -212,4 +224,43 @@ fn the_question_names_the_message_everyone_it_goes_to_and_its_time() {
     s.run("mail.setSendTime", &json!({"id": id, "at": NOW + 10 * DAY})).unwrap();
     let text = asked(&s, "edit.undo");
     assert!(text.contains(&format!("sends “Hello” to bo@example.net, not before {}", clock::send_time(&s, NOW + 60))), "{text}");
+}
+
+/// A file the owner took out of a message that waits isn't put back in it unasked, whoever's server sends it;
+/// and an agent's own removal there needs Send besides Delete, as one question.
+#[test]
+fn what_waits_is_not_changed_for_an_agent_unasked() {
+    for kind in ["imap", "microsoft"] {
+        let mut s = session();
+        let of = match kind {
+            "imap" => account(&s),
+            _ => s.run("account.add", &json!({"email": "eve@example.org", "kind": kind})).unwrap()["id"].as_u64().unwrap(),
+        };
+        let id = with_a_file(&mut s, of);
+        let remove = json!({"id": id, "index": 0});
+        assert!(matches!(check(&s, "mail.removeAttachment", &remove, &[Class::Delete]), Verdict::Ask(Class::Send, _)), "{kind}");
+        assert_eq!(check(&s, "mail.removeAttachment", &remove, &[Class::Delete, Class::Send]), Verdict::Run, "{kind}");
+        s.run("mail.removeAttachment", &remove).unwrap();
+        for step in ["edit.undo", "edit.redo"] {
+            let Verdict::Ask(Class::Send, text) = check(&s, step, &json!({}), &[Class::Delete]) else { panic!("{kind}: {step} runs") };
+            assert!(text.contains("Hello"), "{text}");
+            s.agent = Some(vec![Class::Delete]);
+            assert!(s.run(step, &json!({})).is_err(), "{kind}: {step}");
+            s.agent = None;
+            s.run(step, &json!({})).unwrap();
+        }
+    }
+}
+
+/// A text brought in from where it is kept is the same message.
+#[test]
+fn a_text_brought_in_is_no_change_to_what_waits() {
+    let mut s = session();
+    let id = waiting(&mut s, None, "");
+    let mut before = s.mailbox.clone();
+    s.mailbox.message_mut(id).unwrap().body.text = "Hello".into();
+    assert_eq!(put_on_their_way(&before, &s.mailbox).len(), 1, "another text");
+    let kept = mailcraft_model::KeptBody { text: Some(mailcraft_model::ContentRef { sha256: [1; 32], len: 5 }), ..Default::default() };
+    before.message_mut(id).unwrap().kept = Some(Box::new(kept));
+    assert!(put_on_their_way(&before, &s.mailbox).is_empty());
 }

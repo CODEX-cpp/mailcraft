@@ -242,19 +242,40 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
-    /// All that its buttons and keys run ([`crate::dialogs::Dialog::runs`]).
-    pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+    /// All that its buttons and keys run ([`crate::dialogs::Dialog::runs`]), with what it is filled in with
+    /// now: what a command needs of the owner goes by that.
+    pub(crate) fn runs(&self, s: &mailcraft_engine::Session) -> Vec<(&'static str, Value)> {
         let all = |ids: &[&'static str]| ids.iter().map(|id| (*id, Value::Null)).collect::<Vec<_>>();
         let (mut runs, delete) = match self {
             Form::Event(f) => (vec![f.command(), ("calendar.newMeeting", serde_json::json!({"send": true}))], "calendar.delete"),
             Form::Contact(f) => (vec![f.command()], "people.delete"),
             Form::Task(f) => (vec![f.command()], "tasks.delete"),
             Form::Account(_) | Form::GnomeAccounts(_) => {
-                return all(&["account.add", "account.edit", "account.remove", "signature.defaults", "ui.keepOffline"]);
+                let mut runs = all(&["account.add", "account.edit", "account.remove", "signature.defaults", "ui.keepOffline"]);
+                if let Form::Account(f) = self {
+                    runs.extend(f.add_command("").into_iter().chain(f.edit_command()));
+                }
+                return runs;
             }
-            Form::Categories(_) => return all(&["category.set", "category.remove", "category.addToOutlook"]),
-            Form::Rules(_) => return all(&["rules.add", "rules.edit", "rules.remove", "rules.run"]),
-            Form::Junk(_) => return all(&["junk.blockSender", "junk.remove"]),
+            Form::Categories(f) => {
+                let mut runs = all(&["category.addToOutlook", "category.rename", "category.remove"]);
+                runs.push(f.add_command());
+                return runs;
+            }
+            // (And the buttons of each rule in the list.)
+            Form::Rules(f) => {
+                let listed = ["rules.enable", "rules.move", "rules.keepOnServer", "rules.remove", "rules.run"];
+                let mut runs = vec![f.command()];
+                runs.extend(all(&listed));
+                runs.extend(s.mailbox.rules.iter().flat_map(|r| listed.map(|id| (id, serde_json::json!({"id": r.id})))));
+                return runs;
+            }
+            Form::Junk(f) => {
+                let mut runs = vec![f.add_command()];
+                runs.extend(all(&["junk.remove"]));
+                runs.extend(f.remove_command());
+                return runs;
+            }
         };
         if let Some(id) = self.editing() {
             runs.push((delete, serde_json::json!({"id": id})));

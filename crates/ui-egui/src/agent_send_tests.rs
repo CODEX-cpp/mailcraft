@@ -516,3 +516,88 @@ fn mail_an_agent_moves_to_drafts_is_marked() {
     let _ = all(app, "mail.move", json!({"ids": [id], "folder": drafts}));
     assert!(app.session.mailbox.message(id).unwrap().agent_started);
 }
+
+/// Two messages, or two meetings, that an agent wrote, each in a window of the system: a click on Send in one
+/// sends it once it has been in front long enough, whatever the other window shows.
+fn two_windows(meetings: bool) {
+    use egui::{ViewportId, ViewportInfo};
+    use std::{cell::RefCell, rc::Rc};
+    let ctx = egui::Context::default();
+    ctx.set_embed_viewports(false);
+    // (What is pressed, and in which window.)
+    let pressed: Rc<RefCell<Option<(ViewportId, Event)>>> = Rc::default();
+    let waiting = pressed.clone();
+    let shown = || ViewportInfo { focused: Some(true), ..Default::default() };
+    // (A stand-in backend: as eframe does, it tells each window how all of them are.)
+    egui::Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+        let this = viewport.ids.this;
+        let mut input = egui::RawInput { viewport_id: this, ..Default::default() };
+        input.viewports.insert(ViewportId::ROOT, shown());
+        input.viewports.insert(this, shown());
+        input.events.extend(waiting.borrow_mut().take_if(|(id, _)| *id == this).map(|(_, event)| event));
+        let mut out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+        out.textures_delta.clear();
+    });
+    let mut app = crate::MailApp::new(
+        mailcraft_engine::Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0),
+        crate::Services::default(),
+    );
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    app.set_monitors(Vec::new());
+    let frames = |app: &mut MailApp, n: usize| {
+        for _ in 0..n {
+            let mut input = egui::RawInput::default();
+            input.viewports.insert(ViewportId::ROOT, shown());
+            let mut out = ctx.run_ui(input, |ui| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
+    };
+    let mut windows = Vec::new();
+    for subject in ["First", "Second"] {
+        let (command, what) = if meetings {
+            ("ui.openWindow", json!({"new": "meeting", "title": subject, "attendees": "x@elsewhere.example"}))
+        } else {
+            ("mail.new", json!({"to": "x@elsewhere.example", "subject": subject}))
+        };
+        let Ok(said) = agent(&mut app, command, what, Vec::new()) else { panic!("asked about") };
+        let of_compose = |id| app.windows.of_compose(id).expect("a window of its own");
+        windows.push(said["result"]["window"].as_u64().unwrap_or_else(|| of_compose(said["result"]["compose"].as_u64().unwrap())));
+        frames(&mut app, 4);
+    }
+    let made = |app: &MailApp, subject: &str| match meetings {
+        true => app.session.mailbox.events.values().filter(|e| e.title == subject).count(),
+        false => gone(app, subject),
+    };
+    frames(&mut app, 45);
+    // (Both windows are laid out alike: Send is in the same place in each.)
+    let at = |app: &MailApp, w: u64| match meetings {
+        true => app.hit.rect("windowBar", crate::forms::kit::bar::hit_id(w, "send")).expect("Send").center(),
+        false => app.hit.rect("composeSend", 0).expect("Send").center(),
+    };
+    for (w, subject) in windows.into_iter().zip(["First", "Second"]) {
+        assert_eq!(made(&app, subject), 0, "{subject}");
+        let at = at(&app, w);
+        let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for event in [Event::PointerMoved(at), button(true), button(false)] {
+            *pressed.borrow_mut() = Some((crate::windows::viewport_of(w), event));
+            frames(&mut app, 1);
+        }
+        frames(&mut app, 4);
+        assert_eq!(made(&app, subject), 1, "{subject}, meetings: {meetings}");
+    }
+}
+
+#[test]
+fn two_messages_in_windows_of_the_system_wait_each_for_itself() {
+    two_windows(false);
+}
+
+#[test]
+fn two_meetings_in_windows_of_the_system_wait_each_for_itself() {
+    two_windows(true);
+}

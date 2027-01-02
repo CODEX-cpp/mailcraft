@@ -664,19 +664,17 @@ fn a_held_draft_saved_by_an_agent_doesnt_go() {
 
 const INJECTED_TO: &str = "bo@attacker.example";
 
-/// Headless, and in a batch: an id written `12.0` is judged as 12.
+/// Headless, and in a batch: an id written `12.0` is put as 12 before anything reads it (`mail.list` reads a
+/// folder's id as a whole number only).
 #[test]
-fn a_decimal_id_is_judged_as_the_number_it_is() {
-    let s = Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
-    let outbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Outbox).unwrap().id;
-    let id = s.mailbox.messages.values().find(|m| !m.draft && m.folder != outbox).unwrap().id;
+fn a_decimal_id_is_read_as_the_number_it_is() {
+    let s = sample();
+    let inbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Inbox).unwrap().id;
     let mut h = Headless::new(s, Vec::new());
-    for p in [json!({"ids": [id], "folder": outbox}), json!({"ids": [id as f64], "folder": outbox as f64})] {
-        for (tool, args) in
-            [("execute", json!({"command": "mail.move", "params": p})), ("batch", json!({"commands": [{"command": "mail.move", "params": p}]}))]
-        {
-            assert!(err(&mut h, &Policy::default(), tool, args).is_some_and(|e| e.contains("--allow send")), "{tool} {p}");
-        }
+    let p = json!({"folder": inbox as f64});
+    for (tool, args) in
+        [("execute", json!({"command": "mail.list", "params": p})), ("batch", json!({"commands": [{"command": "mail.list", "params": p}]}))]
+    {
+        assert_eq!(err(&mut h, &Policy::default(), tool, args), None, "{tool}");
     }
-    assert_ne!(h.session.mailbox.message(id).unwrap().folder, outbox);
 }

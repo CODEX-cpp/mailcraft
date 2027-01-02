@@ -528,7 +528,7 @@ impl Dialog {
                 vec![(id, params.clone())]
             }
             Dialog::GraphSwitch { .. } => all(&["ui.graphSwitch"]),
-            Dialog::Form(form) => form.runs(),
+            Dialog::Form(form) => form.runs(&app.session),
             Dialog::ReportProblem(_) => all(&["ui.reportProblem"]),
             Dialog::Meeting(dialog) => dialog.runs(),
             Dialog::AutomaticReplies(_) => all(&["account.setAutomaticReplies", "ui.connectMicrosoft"]),
