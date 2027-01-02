@@ -2234,7 +2234,7 @@ pub struct Session {
     /// The index was called back before anything was searched for ([`Session::wake_words`]): the first
     /// search after that waits for it too.
     #[cfg(not(target_arch = "wasm32"))]
-    words_woken: Option<Vec<Id>>,
+    words_woken: Option<(std::path::PathBuf, Vec<Id>)>,
     /// How many times the word index was asked by a search ([`Session::searches`]).
     searches: u64,
     /// How far the look at the index left on disk is ([`Session::leave_words_on_disk`]), and the
@@ -3707,7 +3707,7 @@ impl Session {
         }
         let mut back = false;
         // (The accounts it was let go of with: one removed since is known by them.)
-        let mut knew = self.words_woken.clone();
+        let mut knew = self.words_woken.clone().filter(|(of, _)| *of == path).map(|(_, accounts)| accounts);
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
@@ -3729,7 +3729,7 @@ impl Session {
             words
         });
         if search {
-            words.searched();
+            words.in_use();
         }
         // Brought back for this search: its file is read in a fraction of a second, and without it
         // the search would read the messages themselves, for longer.
@@ -3908,7 +3908,7 @@ impl Session {
                 && self.path.as_ref() == Some(parked_path)
             {
                 if accounts.iter().any(|a| self.mailbox.account(*a).is_none()) {
-                    self.words_parked = None;
+                    // (Still parked: what it was let go of with says which account is gone.)
                     self.list_cache = None;
                     self.words_in_step(false);
                 } else {
@@ -3927,7 +3927,7 @@ impl Session {
             // (Mail deleted since the last search takes its words off the disk now, in the background:
             // not at the next search, which would wait for it.)
             if let Some(mut words) = self.words.take() {
-                words.in_the_background();
+                words.leaving();
                 words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
                 if words.building() || !words.complete() || words.account_gone(&self.mailbox) || words.tidies() {
                     self.words = Some(words);
@@ -4004,8 +4004,8 @@ impl Session {
 
     /// The index that may not stay on disk as it is, a step further: brought in step once it was
     /// compared with the mailbox, and again once nothing reads into it any more, as the background
-    /// may have written mail deleted meanwhile; then its file is written again without what went. Here, not at the next list: with the window out of
-    /// sight none is drawn. What is still to wait for, if anything.
+    /// may have written mail deleted meanwhile; then its file is written again without what went.
+    /// Here, not at the next list: with the window out of sight none is drawn. What is still to wait for, if anything.
     #[cfg(not(target_arch = "wasm32"))]
     fn words_read_back(&mut self, reading: WordsCheck) -> Option<WordsCheck> {
         // (Another mailbox's index, shown meanwhile, is never brought in step with this one.)
@@ -4025,6 +4025,9 @@ impl Session {
             words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
         }
         let over = done && !words.building() && !words.tidies();
+        if over {
+            words.in_use();
+        }
         self.words = Some(words);
         if over {
             None
@@ -4045,8 +4048,8 @@ impl Session {
     /// do not rebuild the list unnecessarily.
     pub fn wake_words(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some((_, accounts, _)) = self.words_parked.take() {
-            self.words_woken = Some(accounts);
+        if let Some((path, accounts, _)) = self.words_parked.take() {
+            self.words_woken = Some((path, accounts));
             self.list_cache = None;
         }
     }

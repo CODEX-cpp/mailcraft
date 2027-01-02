@@ -1365,6 +1365,9 @@ fn append(file: &Path, len: u64, bytes: &[u8]) -> std::io::Result<u64> {
 /// few mails that came since, not a whole account's download.
 pub const READ_NOW_MOST: usize = 2_000;
 
+/// The same, for an index about to be let go of ([`Words::leaving`]).
+const READ_LEAVING_MOST: usize = 16;
+
 /// Most HTML of bodies whose shown text isn't remembered read into the index itself at once
 /// (bytes, each look counting once, `mailcraft_model::shown::ShownBudget`): a sender can make one
 /// body cost a third of a second to read, and a search waits on these. The rest is read in the
@@ -1399,6 +1402,8 @@ pub struct Words {
     built: bool,
     /// Its file was written again before letting go of it ([`Words::tidies`]).
     tidied: bool,
+    /// How many messages are read into it at once; more go to the background.
+    most_now: usize,
     /// Nobody is held up by writing its file again ([`Words::in_the_background`]).
     in_the_background: bool,
     /// Messages the last [`Words::in_step`] left out of the index (for the background to read).
@@ -1521,6 +1526,7 @@ impl Words {
             owes_compacting: false,
             built: false,
             tidied: false,
+            most_now: READ_NOW_MOST,
             in_the_background: false,
             left: 1,
             held: ChunkFollower::default(),
@@ -1624,11 +1630,18 @@ impl Words {
         self.shared.compared.load(Ordering::Relaxed) || !self.building()
     }
 
-    /// It was read back for a search or as the mailbox opened, or is let go of: none is held up by writing the whole
-    /// file again, and the words of mail that is gone leave the disk in the background ([`Words::tidies`]),
-    /// as it is let go of at the latest.
+    /// It was read back for a search or as the mailbox opened, or is let go of: none is held up by
+    /// writing the whole file again, and the words of mail that is gone leave the disk in the
+    /// background ([`Words::tidies`]), as it is let go of at the latest.
     pub(crate) fn in_the_background(&mut self) {
         self.in_the_background = true;
+    }
+
+    /// It is about to be let go of, with nobody waiting for it: the background reads in what came
+    /// since, but for a message or two, and writes the file.
+    pub(crate) fn leaving(&mut self) {
+        self.in_the_background();
+        self.most_now = READ_LEAVING_MOST;
     }
 
     /// The accounts the mailbox had when the index was let go of: one removed since has its words
@@ -1637,9 +1650,10 @@ impl Words {
         self.accounts = accounts;
     }
 
-    /// Something was searched for: what is taken out from here on is tidied away again.
-    pub(crate) fn searched(&mut self) {
+    /// It is in use again (something was searched for): what is taken out from here on is tidied away again.
+    pub(crate) fn in_use(&mut self) {
         self.tidied = false;
+        self.most_now = READ_NOW_MOST;
     }
 
     /// Before it is let go of: has the background write its file again when that still holds words
@@ -1741,7 +1755,7 @@ impl Words {
                     index.remove(id);
                 }
             }
-            if building || left.len() > READ_NOW_MOST {
+            if building || left.len() > self.most_now {
                 for (m, _) in &left {
                     if index.slot_of(m.id).is_some() {
                         index.remove(m.id);

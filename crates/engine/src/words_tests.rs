@@ -1007,6 +1007,48 @@ mod in_step {
         }
     }
 
+    /// Mail that came since is read into an index about to be let go of by the background, not by
+    /// the window (#3600 review).
+    #[test]
+    fn mail_that_came_is_read_in_by_the_background_as_the_index_is_let_go_of() {
+        let tmp = Temp::new("came");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        let folder = s.mailbox.inbox().unwrap();
+        for n in 0..40 {
+            s.mailbox.add_message(Message { folder, ..message(0, &format!("Picnic {n}"), "Oona", "Bring sandwiches.") }).unwrap();
+        }
+        s.mailbox_changed();
+        let before = s.words().unwrap().finished();
+        assert!(!s.let_go_of_words(), "the background is at it");
+        s.words_mut().unwrap().wait();
+        assert_eq!(s.words().unwrap().finished(), before + 1);
+        assert!(s.let_go_of_words());
+        let words = std::fs::read(crate::store::words_file(&path)).unwrap();
+        assert!(words.windows(10).any(|w| w == b"sandwiches"));
+    }
+
+    /// The index of one mailbox called back, and then another mailbox opened: the accounts of the
+    /// first say nothing of the second (#3600 review).
+    #[test]
+    fn what_one_mailboxs_index_was_let_go_of_with_is_not_taken_for_anothers() {
+        let (one, two) = (Temp::new("one"), Temp::new("two"));
+        let ((first, ..), (second, ..)) = (kept(&one), kept(&two));
+        let mut s = session(&first);
+        s.mailbox.add_account(Account { name: "Third".into(), email: "avery@third.example".into(), ..Default::default() });
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words());
+        s.wake_words();
+        let other = crate::store::open(&second).unwrap().mailbox;
+        s.mailbox = other;
+        s.path = Some(second);
+        s.mailbox_changed();
+        s.view.search.clear();
+        let _ = s.rows();
+        assert!(!s.words().unwrap().account_gone(&s.mailbox));
+    }
+
     /// Mail deleted all the while doesn't keep the index from being let go of (#3600 review).
     #[test]
     fn mail_deleted_all_the_while_doesnt_keep_the_index() {
