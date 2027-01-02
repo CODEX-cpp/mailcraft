@@ -98,7 +98,11 @@ const QUESTIONS: [(&str, Bring, &str); 7] = [
         "a switch that waits",
         |h| {
             let account = on_imap(h.state_mut());
-            h.state_mut().session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+            let mb = &mut h.state_mut().session.mailbox;
+            mb.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+            // (With nothing waiting for the server there is nothing to switch without.)
+            let folder = mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox).unwrap();
+            mb.add_message(mailcraft_model::Message { folder, account, subject: "Waits".into(), ..Default::default() }).unwrap();
             h.state_mut().set_dialog(Some(Dialog::GraphSwitch { account }));
         },
         "Switch without Them",
