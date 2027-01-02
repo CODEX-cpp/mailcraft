@@ -32362,8 +32362,8 @@ msgstr "사서함이 열리지 않았습니다"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "메시지 \"{subject}\"이(가) 너무 커서 먼저 저장하는 복사본에 담을 수 없으므로 아무것도 변경되지 않았습니다. 첨부 파일을 폴더에 저장하고 메시지에서 제거한 다음 다시 전환하세요"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "메시지 \"{subject}\"이(가) 너무 커서 먼저 저장하는 복사본에 담을 수 없으므로 아무것도 변경되지 않았습니다. 첨부 파일이 있으면 폴더에 저장하고 메시지에서 제거하거나, 메시지를 영구적으로 삭제한 다음 다시 전환하세요"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34025,8 +34025,8 @@ msgstr "진행 중인 보내기/받기 또는 로그인이 끝나는 대로 {acc
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "보내기/받기가 진행되는 동안 {account} 계정이 변경되었습니다. 그 실행이 마저 가져온 것은 제외되었으며 다음 보내기/받기에서 가져옵니다."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "보내기/받기가 진행되는 동안 {account} 계정이 변경되었습니다. 그 실행이 마저 가져온 것은 제외되었으며 다음 보내기/받기에서는 지금 사용하는 서버에 있는 것을 가져옵니다."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

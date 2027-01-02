@@ -195,7 +195,7 @@ pub fn too_large() -> Text {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn message_too_large(subject: &str) -> Text {
     said!(
-        "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again",
+        "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again",
         subject = named(subject)
     )
 }

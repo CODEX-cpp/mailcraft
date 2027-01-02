@@ -32577,8 +32577,8 @@ msgstr "poštni predal ni bil odprt"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "sporočilo \"{subject}\" je preveliko za kopijo, ki se shrani najprej, zato ni bilo nič spremenjeno. Shranite njegove priloge v mapo, odstranite jih iz sporočila in nato znova preklopite"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "sporočilo \"{subject}\" je preveliko za kopijo, ki se shrani najprej, zato ni bilo nič spremenjeno. Shranite njegove morebitne priloge v mapo in jih odstranite iz sporočila ali pa sporočilo trajno izbrišite, nato znova preklopite"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34249,8 +34249,8 @@ msgstr "{account} preklopi na Microsoft Graph, takoj ko se konča tekoče pošil
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "Račun {account} je bil spremenjen med pošiljanjem/prejemanjem: kar je ta zagon še prinesel, je izpuščeno in bo prišlo z naslednjim."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "Račun {account} je bil spremenjen med pošiljanjem/prejemanjem: kar je ta zagon še prinesel, je izpuščeno, naslednji pa bo prinesel, kar je na strežniku, ki ga račun uporablja zdaj."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

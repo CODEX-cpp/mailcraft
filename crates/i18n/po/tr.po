@@ -32434,8 +32434,8 @@ msgstr "posta kutusu açılmadı"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "\"{subject}\" iletisi önce kaydedilen kopya için çok büyük, bu nedenle hiçbir şey değiştirilmedi. Eklerini bir klasöre kaydedip iletiden kaldırın, sonra yeniden geçin"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "\"{subject}\" iletisi önce kaydedilen kopya için çok büyük, bu nedenle hiçbir şey değiştirilmedi. Varsa eklerini bir klasöre kaydedip iletiden kaldırın veya iletiyi kalıcı olarak silin, sonra yeniden geçin"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34100,8 +34100,8 @@ msgstr "Süren Gönder/Al veya oturum açma işlemi biter bitmez {account} Micro
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "{account}, Gönder/Al sürerken değiştirildi: o çalıştırmanın getirmeye devam ettikleri dışarıda bırakıldı, bir sonraki getirecek."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account}, Gönder/Al sürerken değiştirildi: o çalıştırmanın getirmeye devam ettikleri dışarıda bırakıldı, bir sonraki şimdi kullanılan sunucudakileri getirecek."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

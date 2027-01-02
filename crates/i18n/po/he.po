@@ -32432,8 +32432,8 @@ msgstr "תיבת הדואר לא נפתחה"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "ההודעה \"{subject}\" גדולה מדי עבור העותק שנשמר תחילה, ולכן דבר לא השתנה. יש לשמור את הקבצים המצורפים שלה בתיקייה, להסיר אותם מההודעה ולעבור שוב"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "ההודעה \"{subject}\" גדולה מדי עבור העותק שנשמר תחילה, ולכן דבר לא השתנה. יש לשמור את הקבצים המצורפים שלה, אם ישנם, בתיקייה ולהסיר אותם מההודעה, או למחוק את ההודעה לצמיתות, ולעבור שוב"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34098,8 +34098,8 @@ msgstr "{account} יעבור אל Microsoft Graph ברגע שהשליחה והק
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "החשבון {account} השתנה בזמן שליחה וקבלה: מה שההרצה הזאת עוד הביאה הושמט, וההרצה הבאה תביא אותו."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "החשבון {account} השתנה בזמן שליחה וקבלה: מה שההרצה הזאת עוד הביאה הושמט, וההרצה הבאה תביא את מה שנמצא בשרת שבו החשבון משתמש עכשיו."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

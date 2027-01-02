@@ -1201,7 +1201,8 @@ fn a_message_too_large_for_the_backup_is_named_with_what_to_do() {
     clear_cache();
     let mut s = session_at(&path);
     let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
-    assert!(e.starts_with("the message \"Site plans\" is too large for the copy") && e.contains("remove them from the message"), "{e}");
+    assert!(e.starts_with("the message \"Site plans\" is too large for the copy"), "{e}");
+    assert!(e.contains("remove them from the message, or delete the message permanently"), "{e}");
     assert!(!e.contains("another folder"), "advice for another command: {e}");
     assert!(s.mailbox.accounts[0].on_imap_with_microsoft());
     assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());

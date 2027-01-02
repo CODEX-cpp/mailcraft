@@ -32503,8 +32503,8 @@ msgstr "poštovní schránka nebyla otevřena"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "zpráva \"{subject}\" je příliš velká pro kopii, která se ukládá jako první, takže se nic nezměnilo. Uložte její přílohy do složky, odeberte je ze zprávy a pak přepněte znovu"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "zpráva \"{subject}\" je příliš velká pro kopii, která se ukládá jako první, takže se nic nezměnilo. Uložte její přílohy, pokud nějaké má, do složky a odeberte je ze zprávy, nebo zprávu trvale odstraňte, a pak přepněte znovu"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34172,8 +34172,8 @@ msgstr "{account} přejde na Microsoft Graph, jakmile skončí probíhající od
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "Účet {account} byl změněn během odesílání a přijímání: co tento běh ještě přinesl, bylo vynecháno a přinese to další."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "Účet {account} byl změněn během odesílání a přijímání: co tento běh ještě přinesl, bylo vynecháno a další přinese to, co je na serveru, který účet používá teď."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

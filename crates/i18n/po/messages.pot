@@ -26917,7 +26917,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
 msgstr ""
 
 #. what a command says
@@ -28308,7 +28308,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
 msgstr ""
 
 #. interface

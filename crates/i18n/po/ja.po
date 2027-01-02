@@ -32355,8 +32355,8 @@ msgstr "メールボックスが開かれていません"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "メッセージ \"{subject}\" が大きすぎて、最初に保存するコピーに入らないため、何も変更されていません。添付ファイルをフォルダーに保存してメッセージから削除し、もう一度切り替えてください"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "メッセージ \"{subject}\" が大きすぎて、最初に保存するコピーに入らないため、何も変更されていません。添付ファイルがある場合はフォルダーに保存してメッセージから削除するか、メッセージを完全に削除してから、もう一度切り替えてください"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34018,8 +34018,8 @@ msgstr "進行中の送受信またはサインインが終わりしだい、{ac
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "送受信の実行中に{account}が変更されました。その実行で届いた残りは取り込まれず、次回の送受信で取り込まれます。"
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "送受信の実行中に{account}が変更されました。その実行で届いた残りは取り込まれず、次回の送受信では現在使用しているサーバーにあるものが取り込まれます。"
 
 #. interface
 #: crates/ui-egui/src/nav.rs

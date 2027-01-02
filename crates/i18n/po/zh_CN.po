@@ -32350,8 +32350,8 @@ msgstr "该邮箱未能打开"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "邮件\"{subject}\"过大，无法放入切换前保存的副本，因此未进行任何更改。请将其附件保存到文件夹并从邮件中移除，然后再次切换"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "邮件\"{subject}\"过大，无法放入切换前保存的副本，因此未进行任何更改。请将其附件（如有）保存到文件夹并从邮件中移除，或永久删除该邮件，然后再次切换"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34013,8 +34013,8 @@ msgstr "正在进行的发送/接收或登录结束后，{account} 将立即切�
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "{account} 在发送/接收进行期间被更改：该次运行之后带来的内容未收入，下一次会带来。"
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account} 在发送/接收进行期间被更改：该次运行之后带来的内容未收入，下一次会带来当前所用服务器上的内容。"
 
 #. interface
 #: crates/ui-egui/src/nav.rs

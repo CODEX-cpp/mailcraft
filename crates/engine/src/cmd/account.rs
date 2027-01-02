@@ -2652,7 +2652,7 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
         let (imap, name) = (a.kind == AccountKind::Imap, a.shown_name(120));
         let line = mailcraft_i18n::fmt(
             s.interface_language.t(
-                "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it.",
+                "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now.",
             ),
             &[("account", &name)],
         );

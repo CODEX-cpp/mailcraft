@@ -32503,8 +32503,8 @@ msgstr "skrzynka pocztowa nie została otwarta"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "wiadomość \"{subject}\" jest za duża na kopię zapisywaną na początku, więc nic nie zostało zmienione. Zapisz jej załączniki w folderze, usuń je z wiadomości i przełącz ponownie"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "wiadomość \"{subject}\" jest za duża na kopię zapisywaną na początku, więc nic nie zostało zmienione. Zapisz jej załączniki, jeśli je ma, w folderze i usuń je z wiadomości albo trwale usuń wiadomość, a potem przełącz ponownie"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34172,8 +34172,8 @@ msgstr "Konto {account} przełączy się na Microsoft Graph, gdy tylko skończy 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "Konto {account} zmieniono w trakcie wysyłania/odbierania: to, co ten przebieg jeszcze przyniósł, pominięto; przyniesie to następny."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "Konto {account} zmieniono w trakcie wysyłania/odbierania: to, co ten przebieg jeszcze przyniósł, pominięto; następny przyniesie to, co jest na serwerze używanym teraz."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

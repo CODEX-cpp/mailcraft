@@ -32497,8 +32497,8 @@ msgstr "căsuța poștală nu a fost deschisă"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "mesajul \"{subject}\" este prea mare pentru copia care se salvează întâi, așa că nu s-a schimbat nimic. Salvați-i atașările într-un folder, eliminați-le din mesaj, apoi treceți din nou"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "mesajul \"{subject}\" este prea mare pentru copia care se salvează întâi, așa că nu s-a schimbat nimic. Salvați-i atașările, dacă are, într-un folder și eliminați-le din mesaj sau ștergeți definitiv mesajul, apoi treceți din nou"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34166,8 +34166,8 @@ msgstr "{account} trece la Microsoft Graph imediat ce se termină trimiterea/pri
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "{account} a fost modificat în timpul operației de trimitere/primire: ce mai aducea acea rulare a fost lăsat deoparte, iar următoarea îl va aduce."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account} a fost modificat în timpul operației de trimitere/primire: ce mai aducea acea rulare a fost lăsat deoparte, iar următoarea va aduce ce se află pe serverul folosit acum."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

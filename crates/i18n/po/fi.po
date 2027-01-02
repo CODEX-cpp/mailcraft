@@ -32430,8 +32430,8 @@ msgstr "postilaatikkoa ei avattu"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "viesti \"{subject}\" on liian suuri ensin tallennettavaa kopiota varten, joten mitään ei muutettu. Tallenna sen liitteet kansioon, poista ne viestistä ja vaihda sitten uudelleen"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "viesti \"{subject}\" on liian suuri ensin tallennettavaa kopiota varten, joten mitään ei muutettu. Tallenna sen mahdolliset liitteet kansioon ja poista ne viestistä, tai poista viesti pysyvästi, ja vaihda sitten uudelleen"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34096,8 +34096,8 @@ msgstr "{account} siirtyy käyttämään Microsoft Graphia heti, kun käynnissä
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "Tiliä {account} muutettiin lähetyksen/vastaanoton aikana: se, mitä kyseinen ajo vielä toi, jätettiin pois, ja seuraava tuo sen."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "Tiliä {account} muutettiin lähetyksen/vastaanoton aikana: se, mitä kyseinen ajo vielä toi, jätettiin pois, ja seuraava tuo sen, mitä tilin nyt käyttämällä palvelimella on."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

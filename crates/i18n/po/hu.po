@@ -32392,8 +32392,8 @@ msgstr "a postafiók nem nyílt meg"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "a(z) \"{subject}\" üzenet túl nagy az először mentendő másolathoz, ezért semmi sem változott. Mentse a mellékleteit egy mappába, távolítsa el őket az üzenetből, majd váltson újra"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "a(z) \"{subject}\" üzenet túl nagy az először mentendő másolathoz, ezért semmi sem változott. Mentse az esetleges mellékleteit egy mappába, és távolítsa el őket az üzenetből, vagy törölje véglegesen az üzenetet, majd váltson újra"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34058,8 +34058,8 @@ msgstr "A(z) {account} Microsoft Graphra vált, amint a folyamatban lévő küld
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "A(z) {account} fiók megváltozott a küldés/fogadás közben: amit az a futás még hozott, kimaradt, és a következő hozza el."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "A(z) {account} fiók megváltozott a küldés/fogadás közben: amit az a futás még hozott, kimaradt, a következő pedig azt hozza el, ami a fiók által most használt kiszolgálón van."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

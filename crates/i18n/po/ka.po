@@ -32432,8 +32432,8 @@ msgstr "საფოსტო ყუთი არ გაიხსნა"
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
-msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments to a folder and remove them from the message, then switch again"
-msgstr "წერილი \"{subject}\" ზედმეტად დიდია ასლისთვის, რომელიც ჯერ ინახება, ამიტომ არაფერი შეცვლილა. შეინახეთ მისი დანართები საქაღალდეში, წაშალეთ ისინი წერილიდან და ხელახლა გადადით"
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "წერილი \"{subject}\" ზედმეტად დიდია ასლისთვის, რომელიც ჯერ ინახება, ამიტომ არაფერი შეცვლილა. შეინახეთ მისი დანართები, თუ აქვს, საქაღალდეში და წაშალეთ ისინი წერილიდან, ან სამუდამოდ წაშალეთ წერილი, და ხელახლა გადადით"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34098,8 +34098,8 @@ msgstr "{account} Microsoft Graph-ზე გადავა, როგორც 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings it."
-msgstr "{account} შეიცვალა გაგზავნა/მიღების მიმდინარეობისას: რაც ამ გაშვებამ კიდევ მოიტანა, გამოტოვდა და შემდეგი მოიტანს."
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account} შეიცვალა გაგზავნა/მიღების მიმდინარეობისას: რაც ამ გაშვებამ კიდევ მოიტანა, გამოტოვდა და შემდეგი მოიტანს იმას, რაც ახლა გამოყენებულ სერვერზეა."
 
 #. interface
 #: crates/ui-egui/src/nav.rs
