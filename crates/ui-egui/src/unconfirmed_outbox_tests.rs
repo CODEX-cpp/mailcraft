@@ -95,7 +95,7 @@ fn window(account: &Value) -> MailApp {
         microsoft(&mut own.mailbox, id);
         store.set(&mailcraft_host::secrets::microsoft_secret_key("refresh", "ada@example.org"), REFRESH).unwrap();
     } else {
-        store.set(&mailcraft_host::secrets::secret_key("password", own.mailbox.account(id).unwrap()), PASSWORD).unwrap();
+        store.set(&MailApp::secret_key("password", own.mailbox.account(id).unwrap()), PASSWORD).unwrap();
     }
     let mut app = MailApp::new(own, Services::default());
     app.autosave = false;
@@ -212,6 +212,42 @@ fn confirm_servers_holds_the_files_outbox_from_the_automatic_send_receive() {
     owners_send_receive(&mut app, &runs);
     assert!(sent(&runs).iter().any(|s| s == AUTHORS), "Send Again sends it: {:?}", sent(&runs));
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A password an earlier version remembered, under a name that doesn't say the user, is the owner's own
+/// mailbox's: a file's account has it once that mailbox has been open here. Until then the automatic
+/// Send/Receive waits, and the owner is asked for the password at their own.
+#[test]
+fn a_password_remembered_by_an_earlier_version_is_a_files_only_after_the_owners_own_mailbox() {
+    for own_first in [true, false] {
+        let d = dir("earlier-version");
+        let path = d.join("archive.mailcraft");
+        file(&imap(), &[AUTHORS], &path);
+        let mut app = window(&imap());
+        let store = Store::default();
+        store
+            .set(
+                &mailcraft_host::secrets::secret_key("password", app.session.mailbox.accounts.iter().find(|a| a.email == "ada@example.org").unwrap()),
+                PASSWORD,
+            )
+            .unwrap();
+        app.services.secrets = Some(Arc::new(store));
+        let runs = record_sync(&mut app);
+        if own_first {
+            assert!(frames_until_run(&mut app, &runs, 20), "the owner's own goes on by itself after the update");
+            runs.lock().unwrap().clear();
+        }
+        open_and_confirm(&mut app, &path);
+        assert_eq!(frames_until_run(&mut app, &runs, if own_first { 20 } else { 2 }), own_first);
+        if own_first {
+            assert!(runs.lock().unwrap()[0].1, "with the remembered sign-in");
+        } else {
+            let _ = app.execute("ui.sync", json!({}));
+            assert!(!frames_until_run(&mut app, &runs, 1) && matches!(app.dialog, Some(crate::dialogs::Dialog::Password { .. })));
+        }
+        assert!(!sent(&runs).iter().any(|s| s == AUTHORS));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 
 #[test]
