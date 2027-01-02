@@ -906,7 +906,7 @@ fn holder(key: &'static str) -> (u16, Receiver<String>) {
 #[test]
 fn an_address_others_may_have_written_is_not_gone_by() {
     use std::os::unix::fs::PermissionsExt as _;
-    let mailbox = temp_mailbox("planted");
+    let mailbox = temp_mailbox("planted-address");
     let window = first_of(start(&mailbox, &[]));
     let (port, seen) = holder("a key of their own");
     let info = beside(&mailbox, "instance");
