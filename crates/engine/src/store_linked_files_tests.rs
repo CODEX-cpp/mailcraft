@@ -750,6 +750,16 @@ fn messages_written_ahead_go_where_the_mailbox_is_by_then() {
     assert!(files(&theirs).is_empty(), "{:?}", files(&theirs));
 }
 
+/// Moves the folder `from` away, as somebody would to exchange it. Windows moves none in which a file is open, as the
+/// lock or a file being written is during a save or a conversion: it can't be exchanged then, and stays.
+fn moved_away(from: &Path, aside: &Path) -> bool {
+    let moved = fs::rename(from, aside);
+    if !cfg!(windows) {
+        moved.as_ref().unwrap();
+    }
+    moved.is_ok()
+}
+
 /// The folder is exchanged while what the other form left is removed: that it doesn't fit is noted beside no other
 /// mailbox.
 #[test]
@@ -773,8 +783,9 @@ fn a_folder_exchanged_while_the_old_form_goes_gets_no_note() {
         convert::WHILE_REMOVING.set(Some((
             after,
             Box::new(move || {
-                fs::rename(&from, aside).unwrap();
-                can_link(&to, &from);
+                if moved_away(&from, &aside) {
+                    can_link(&to, &from);
+                }
             }),
         )));
         let done = if sealed {
@@ -811,13 +822,18 @@ fn a_folder_exchanged_while_a_save_writes_keeps_its_older_copies() {
     let before = all_of(&theirs);
     let (from, aside, to) = (dir.clone(), t.0.join("mail (old)"), theirs.clone());
     BEFORE_KEEPING.set(Some(Box::new(move || {
-        fs::rename(&from, aside).unwrap();
-        can_link(&to, &from);
+        if moved_away(&from, &aside) {
+            can_link(&to, &from);
+        }
     })));
     let saved = save(&path, &s.mailbox);
     assert!(BEFORE_KEEPING.take().is_none(), "it was written whole");
     assert!(all_of(&theirs) == before, "{:?}", files(&theirs));
-    assert!(saved.unwrap_err().contains(ELSEWHERE));
+    if t.0.join("mail (old)").exists() {
+        assert!(saved.unwrap_err().contains(ELSEWHERE));
+    } else {
+        saved.unwrap();
+    }
 }
 
 /// A save under a new name that fails takes away only what it wrote: not what is in a folder that took the place of
