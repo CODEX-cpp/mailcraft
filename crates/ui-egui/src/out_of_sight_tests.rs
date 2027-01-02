@@ -435,5 +435,15 @@ fn in_sight_an_index_that_couldnt_come_back_stays_for_as_long_again() {
     unsearched(&mut app, &ctx, 2_000.0 + quiet);
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete, "it stays");
     assert_eq!(app.out_of_sight.waits_from(), Some(2_000.0 + quiet), "and is asked about after as long again");
+    // A frame is asked for then, should nothing else bring one (#3600 review).
+    for _ in 0..4 {
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+    }
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = asked.clone();
+    ctx.set_request_repaint_callback(move |info| heard.lock().unwrap().push(info.delay));
+    unsearched(&mut app, &ctx, 2_000.0 + quiet * 2.0);
+    let asked = asked.lock().unwrap();
+    assert!(!asked.is_empty() && asked.iter().all(|wait| *wait <= std::time::Duration::from_secs_f64(UNSEARCHED)), "{asked:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

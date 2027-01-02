@@ -329,6 +329,68 @@ proptest::proptest! {
     }
 }
 
+/// The index in use is written into its own file only: with a link in its place it goes on in memory, what
+/// the link leads to stays as it is, and nothing is made where it leads nowhere.
+#[test]
+fn a_link_in_the_place_of_the_file_in_use_is_not_written_through() {
+    for theirs in [Some(String::new()), Some("short".to_string()), Some("a long one ".repeat(5_000)), None] {
+        let tmp = Temp::new("linked");
+        let (file, elsewhere) = (tmp.file(), tmp.0.join("theirs.txt"));
+        let mut index = filled(Some(file.clone()));
+        index.flush();
+        assert!(std::fs::metadata(&file).unwrap().len() > HEADER_LEN);
+        if let Some(theirs) = &theirs {
+            std::fs::write(&elsewhere, theirs).unwrap();
+        }
+        std::fs::remove_file(&file).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
+        // (Where this user may make one.)
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(&elsewhere, &file).is_err() {
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), b"NOT TESTED: the word index (this user can't make a link to a file)\n");
+            return;
+        }
+        let m = message(9, "Harbour", "Cleo", "The ferry leaves at nine.");
+        index.insert(Doc::of(&m, &m.body.text), None);
+        index.flush();
+        assert_eq!(std::fs::read_to_string(&elsewhere).ok(), theirs);
+        assert_eq!(found(&index, "ferry", words::ALL), [9]);
+        assert_eq!(found(&index, "budget", words::ALL), [1, 2]);
+        // Nor is it read from there: what is no plain file is no index.
+        if theirs.is_some() {
+            std::fs::remove_file(&elsewhere).unwrap();
+            filled(Some(elsewhere.clone())).flush();
+        }
+        let theirs = std::fs::read(&elsewhere).ok();
+        assert!(Index::open(&file).is_err());
+        // Written whole, it takes the link's place.
+        index.compact();
+        assert_eq!(std::fs::read(&elsewhere).ok(), theirs);
+        assert!(std::fs::symlink_metadata(&file).unwrap().is_file());
+        assert_eq!(found(&Index::open(&file).unwrap(), "ferry", words::ALL), [9]);
+    }
+}
+
+/// Nor is one that has another name as well: it goes on in memory, and is built anew the next time.
+#[cfg(unix)]
+#[test]
+fn an_index_whose_file_has_another_name_is_not_written_into() {
+    let tmp = Temp::new("names");
+    let (file, theirs) = (tmp.file(), tmp.0.join("theirs.txt"));
+    let mut index = filled(Some(file.clone()));
+    index.flush();
+    std::fs::write(&theirs, "theirs").unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::fs::hard_link(&theirs, &file).unwrap();
+    let m = message(9, "Harbour", "Cleo", "The ferry leaves at nine.");
+    index.insert(Doc::of(&m, &m.body.text), None);
+    index.flush();
+    assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
+    assert_eq!(found(&index, "ferry", words::ALL), [9]);
+    assert!(Index::open(&file).is_err());
+}
+
 // ---- kept in step with a session's mailbox ----
 
 mod in_step {
@@ -761,6 +823,76 @@ mod in_step {
         assert!(!holds(&file));
         drop(s);
         assert!(!opened(&path), "in step again");
+    }
+
+    /// Mail deleted while the index left on disk is looked at takes its words off it, with nothing
+    /// searched for (#3600 review).
+    #[test]
+    fn mail_deleted_during_the_look_at_the_index_takes_its_words_along() {
+        let tmp = Temp::new("meanwhile");
+        let (path, _, _) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let holds = |word: &[u8]| std::fs::read(&file).unwrap().windows(word.len()).any(|w| w == word);
+        assert_eq!(finds(&mut session(&path), "nightingale").len(), 1);
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        let rota = id_of(&s, "Rota");
+        s.mailbox.messages.remove(&rota);
+        s.mailbox_changed();
+        looked_at(&mut s);
+        assert!(!holds(b"nightingale") && holds(b"zymurgy"));
+        drop(s);
+        // Mail that came meanwhile, or changed, is no reason to read it.
+        let mut s = session(&path);
+        s.mailbox.messages.remove(&rota);
+        s.leave_words_on_disk();
+        let (folder, lunch) = (s.mailbox.inbox().unwrap(), id_of(&s, "Lunch"));
+        s.mailbox.add_message(Message { folder, ..message(0, "Picnic", "Oona", "Bring sandwiches.") }).unwrap();
+        s.mailbox.message_mut(lunch).unwrap().read = true;
+        s.mailbox_changed();
+        looked_at(&mut s);
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+    }
+
+    /// The background may write a message deleted after it was given it: the look at the index
+    /// lasts until it is done, and takes those words off the disk too (#3600 review).
+    #[test]
+    fn mail_deleted_while_the_background_reads_it_in_leaves_no_words() {
+        let tmp = Temp::new("late");
+        let (path, _, _) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let holds = || std::fs::read(&file).unwrap().windows(11).any(|w| w == b"nightingale");
+        let mut s = session(&path);
+        // (None on disk yet: it may not stay so, and is made.)
+        s.leave_words_on_disk();
+        while s.words().is_none() {
+            assert!(!s.words_checked());
+            std::thread::yield_now();
+        }
+        while s.words().unwrap().building() {
+            std::thread::yield_now();
+        }
+        // (Said to be still at it for as long as the test needs.)
+        let building = |s: &Session, on| s.words().unwrap().shared.building.store(on, std::sync::atomic::Ordering::Relaxed);
+        building(&s, true);
+        assert!(!s.words_checked(), "brought in step, and not over while the background is at it");
+        let rota = s.mailbox.messages.get(&id_of(&s, "Rota")).unwrap().clone();
+        s.mailbox.messages.remove(&rota.id);
+        s.mailbox_changed();
+        assert!(!s.words_checked(), "nor now");
+        {
+            let words = s.words().unwrap();
+            let mut guard = words.lock();
+            let index = guard.as_mut().unwrap();
+            lock(&words.shared.written).push(rota.id);
+            index.insert(Doc::with_hidden(&rota, "the nightingale rota", "", fingerprint(&rota)), Some(&rota));
+            index.flush();
+        }
+        assert!(holds());
+        building(&s, false);
+        looked_at(&mut s);
+        assert!(!holds(), "gone with no search");
+        assert!(s.words().unwrap().complete());
     }
 
     #[test]
@@ -1785,13 +1917,11 @@ fn allocation_failure_during_replace_invalidates_old_slot_and_retries() {
     assert_eq!(found(&index, "brandnewtoken", words::ALL), [1]);
 }
 
-#[cfg(unix)]
 #[test]
 fn parking_a_different_mailbox_does_not_wait_for_an_old_index_open() {
     let tmp = Temp::new("switch-while-opening");
     let (path, _, _) = in_step::kept(&tmp);
-    let index = crate::store::words_file(&path);
-    assert!(std::process::Command::new("mkfifo").arg(&index).status().unwrap().success());
+    let go_on = crate::test_support::hold_word_index(&path);
     let mut session = in_step::session(&path);
     let _ = session.rows();
     let words = session.words().unwrap();
@@ -1800,7 +1930,7 @@ fn parking_a_different_mailbox_does_not_wait_for_an_old_index_open() {
     let (returned, gate) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
         let parking_returned = gate.recv_timeout(std::time::Duration::from_secs(2)).is_ok();
-        std::fs::OpenOptions::new().write(true).open(index).unwrap();
+        go_on.send(()).unwrap();
         parking_returned
     });
     session.path = Some(tmp.0.join("other.mailcraft"));
@@ -1812,7 +1942,6 @@ fn parking_a_different_mailbox_does_not_wait_for_an_old_index_open() {
     assert!(cancelled, "switching while parked should cancel the old worker");
 }
 
-#[cfg(unix)]
 #[test]
 fn switching_visible_mailbox_returns_rows_before_the_old_worker_can_finish() {
     use std::sync::mpsc;
@@ -1820,8 +1949,7 @@ fn switching_visible_mailbox_returns_rows_before_the_old_worker_can_finish() {
 
     let tmp = Temp::new("visible-switch-while-opening");
     let (path, _, _) = in_step::kept(&tmp);
-    let index = crate::store::words_file(&path);
-    assert!(std::process::Command::new("mkfifo").arg(&index).status().unwrap().success());
+    let go_on = crate::test_support::hold_word_index(&path);
 
     let mut session = in_step::session(&path);
     let before = session.rows();
@@ -1830,7 +1958,7 @@ fn switching_visible_mailbox_returns_rows_before_the_old_worker_can_finish() {
     let writer = std::thread::spawn(move || {
         // If rows joins the worker, release the read so the test can report the failure.
         let rows_returned = gate.recv_timeout(Duration::from_secs(2)).is_ok();
-        std::fs::OpenOptions::new().write(true).open(index).unwrap();
+        go_on.send(()).unwrap();
         rows_returned
     });
     session.path = Some(tmp.0.join("other.mailcraft"));

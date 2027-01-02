@@ -531,7 +531,9 @@ impl Index {
     /// A cancelled read has no result. Only an error describes an unusable file.
     fn open_while(file: &Path, active: &impl Fn() -> bool) -> Result<Option<Index>, String> {
         let mut index = Index::new(Some(file.to_path_buf()));
-        let f = match std::fs::File::open(file) {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::test_support::wait_to_open(file);
+        let f = match crate::store::open_single(file, |o| o.read(true)) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(active().then_some(index)),
             Err(e) => return Err(format!("it can't be read ({e})")),
@@ -1348,7 +1350,7 @@ fn append(file: &Path, len: u64, bytes: &[u8]) -> std::io::Result<u64> {
         f.write_all(&header())?;
         (f, HEADER_LEN)
     } else {
-        let f = std::fs::OpenOptions::new().write(true).open(file)?;
+        let f = crate::store::open_single(file, |o| o.write(true))?;
         f.set_len(len)?;
         (f, len)
     };
@@ -1499,8 +1501,7 @@ impl Words {
             written: std::sync::Mutex::new(Vec::new()),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
-        let target = crate::store::resolve(mailbox);
-        let worker_mailbox = std::fs::canonicalize(&target).or_else(|_| std::path::absolute(&target)).unwrap_or(target);
+        let worker_mailbox = crate::store::settled_at(mailbox);
         Words {
             mailbox: mailbox.to_path_buf(),
             worker_mailbox,
@@ -1640,7 +1641,7 @@ impl Words {
             };
             let first = !self.stepped;
             self.stepped = true;
-            let mut went = false;
+            let (mut went, mut late) = (false, false);
             let mut left: Vec<(&Arc<Message>, u64)> = Vec::new();
             let archives: Vec<Id> = mb.online_archives();
             if first || archives != self.archives {
@@ -1655,8 +1656,9 @@ impl Words {
             }
             self.archives = archives;
             // What the background wrote since, as it had it: not known to be as it is now.
-            for id in std::mem::take(&mut *lock(&self.shared.written)) {
-                self.held.look_again(id);
+            let written = std::mem::take(&mut *lock(&self.shared.written));
+            for id in &written {
+                self.held.look_again(*id);
             }
             let step = self.held.step(&mb.messages);
             let mut held: usize = self.held.values().sum();
@@ -1686,6 +1688,12 @@ impl Words {
                 // (Gone, or of an online archive, whose words never go on the disk.)
                 let gone: Vec<Id> = index.ids().filter(|id| !mb.messages.get(id).is_some_and(|m| on_disk(mb, m))).collect();
                 went = !gone.is_empty();
+                // (Written by the background from what it was given, gone from the mailbox already.)
+                // (Asked only where nothing else has the file written whole.)
+                if went && !first && !gone_account && !building {
+                    let written: std::collections::HashSet<Id> = written.into_iter().collect();
+                    late = gone.iter().any(|id| written.contains(id));
+                }
                 out.removed += gone.len();
                 for id in gone {
                     index.remove(id);
@@ -1746,8 +1754,9 @@ impl Words {
             // (While the background reads, it may write some of that mail again from what it was given:
             // once more then, when it is done.)
             let owed = !building && std::mem::take(&mut self.owes_compacting);
-            self.owes_compacting |= building && (gone_account || went);
-            if gone_account || (first && went) || owed || index.wants_compacting() {
+            let now = gone_account || (first && went);
+            self.owes_compacting |= building && went && !now;
+            if now || late || owed || index.wants_compacting() {
                 index.compact();
             } else {
                 index.flush();
@@ -1822,7 +1831,7 @@ fn missing_from(messages: &mailcraft_model::Messages, archives: &[Id], shared: &
 /// taken off the disk, and a build cut short goes on. (A message that changed since is no reason: a
 /// search reads it in, and what it was goes when the file is next written whole, as ever.)
 pub fn keeps_well(file: &Path, messages: &mailcraft_model::Messages, archives: &[Id]) -> bool {
-    let Ok(f) = std::fs::File::open(file) else { return false };
+    let Ok(f) = crate::store::open_single(file, |open| open.read(true)) else { return false };
     let Some(len) = f.metadata().ok().map(|m| m.len()).filter(|len| *len <= MAX_FILE) else { return false };
     let Some(held) = ids_in(&mut std::io::BufReader::with_capacity(1 << 16, f), len) else { return false };
     let (mut here, mut same) = (0usize, 0usize);
@@ -1837,6 +1846,12 @@ pub fn keeps_well(file: &Path, messages: &mailcraft_model::Messages, archives: &
         }
     }
     same == held.len() && here.saturating_sub(held.len()) <= READ_NOW_MOST
+}
+
+/// Whether a message of `before` is gone from `now`, the same mailbox later: only the chunks that
+/// changed meanwhile are looked into.
+pub fn gone_since(before: &mailcraft_model::Messages, now: &mailcraft_model::Messages) -> bool {
+    before.chunks().iter().any(|(key, was)| now.chunks().get(key).is_none_or(|is| !Arc::ptr_eq(was, is) && was.keys().any(|id| !is.contains_key(id))))
 }
 
 /// The messages alive in a word index of `len` bytes, with its words passed over; `None` for one
@@ -1909,7 +1924,10 @@ fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
         Ok(index) => index,
         Err(why) if active() => {
             log::info!("search: the mailbox's word index is built again: {why}");
-            let _ = std::fs::remove_file(file);
+            // (Asked again: reading it may have taken a while, and another's may be there by now.)
+            if crate::store::keeps_words(file) {
+                let _ = std::fs::remove_file(file);
+            }
             Some(Index::new(Some(file.to_path_buf())))
         }
         Err(_) => None,
@@ -1999,7 +2017,8 @@ fn build(shared: &Shared, mailbox: &Path, of: impl FnOnce(&Shared) -> Vec<Arc<Me
 /// Remove the word index kept beside the mailbox file at `mailbox`, as a wipe of the mailbox
 /// does (#177).
 pub fn remove(mailbox: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(crate::store::words_file(mailbox)) {
+    let file = crate::store::place_of(mailbox).map_err(std::io::Error::other)?;
+    match std::fs::remove_file(crate::store::words_file_at(&file)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         done => done,
     }

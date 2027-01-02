@@ -180,6 +180,8 @@ pub(crate) fn unsearched(app: &mut MailApp, ctx: &egui::Context, now: f64) {
         // (One that is only in memory stays: it would be built again from every message. Asked here
         // alone, since it opens the mailbox file, which may be a network away.)
         app.out_of_sight.searched = Some(now);
+        // (A file that couldn't be looked at for a moment is asked about again, with nothing else to do.)
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(UNSEARCHED));
     } else if busy(app).is_some() || !app.session.let_go_of_words() {
         // (Mail that is coming is read into it as it comes.)
         app.out_of_sight.searched = Some(now);
