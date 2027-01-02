@@ -76,6 +76,7 @@ crates/engine/src/cmd/rules_remote.rs 1  # a server rule's change as sent (not a
 crates/engine/src/cmd/unsubscribe.rs 1  # an unsubscribe message made here
 crates/engine/src/sample.rs 1  # the sample mailbox
 crates/engine/src/undo.rs 1  # undo puts a body back whole
+crates/engine/src/undo_outbox.rs 1  # whether what waits in the Outbox is, after an undo, what the owner or a yes let go: its body compared whole or by its kept SHA-256, never shown
 crates/html/src/text.rs 1  # a quote piece's own text (not a message's)
 crates/mime/src/message.rs 2  # the type itself; the field's type
 crates/mobile/src/platform.rs 1  # a notification's body (not a message's)
