@@ -476,7 +476,7 @@ fn discard_asks_anew_about_a_message_that_changed_meanwhile() {
 /// Let `ms` go by for the questions.
 fn later(h: &mut Window, ms: f64) {
     let now = crate::now_ms() + ms;
-    agent_gate::tick(h.state_mut(), now);
+    agent_gate::begin(h.state_mut(), now);
 }
 
 /// A question an agent brought up and nobody answers goes as Cancel makes it go, and isn't brought up

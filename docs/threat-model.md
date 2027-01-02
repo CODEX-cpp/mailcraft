@@ -748,7 +748,11 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   its input or by a page the owner let it open goes by itself, as a no, when nobody answers. Discard is
   for the message it was asked about, as it was written then, and Send unencrypted likewise: one that
   changed meanwhile is asked about anew, and one that is gone leaves nothing to discard
-  (`agent_gate.rs`: `OPENS`, `tick`; `dialogs.rs`: `same_message`; tests in `agent_questions_tests.rs`).
+  (`agent_gate.rs`: `begin`; `dialogs.rs`: `same_message`; tests in `agent_questions_tests.rs`).
+- **The gate reads what the command reads.** A number may be written `12` or `12.0`: the request is put in one form
+  before anything judges it, and that form is judged, shown in the question, held to the yes and run
+  (`agent_gate::gate`, `agent::check`; test `a_number_is_judged_as_the_command_reads_it` over every command an
+  agent is asked about).
 - **What an agent started or changed isn't mailed by a stray key or click.** A message is marked, and so are its
   draft, its copy in the Outbox and the server's copy of a draft changed in both places; nothing an agent does
   takes the mark off. An appointment's window an agent opened or changed is marked too, and, until MailCraft is

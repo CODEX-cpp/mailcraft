@@ -124,9 +124,9 @@ fn a_message_an_agent_changed_is_asked_about() {
             let (req, _rx) = ControlRequest::new("ui.text", json!({"text": "more"}));
             let _ = handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![Class::Input]));
             h.state_mut().raw_input_hook(&mut egui::RawInput::default());
-            crate::agent_gate::tick(h.state_mut(), crate::now_ms());
+            crate::agent_gate::begin(h.state_mut(), crate::now_ms());
             h.state_mut().execute("compose.set", json!({"compose": id, "body": "Mine, and more"})).unwrap();
-            crate::agent_gate::tick(h.state_mut(), crate::now_ms());
+            crate::agent_gate::begin(h.state_mut(), crate::now_ms());
         } else {
             // (One the owner has written in is theirs: no command of an agent's changes it.)
             assert_eq!(all(h.state_mut(), "compose.set", json!({"compose": id, "bcc": "x@elsewhere.example"}))["ok"], false);
