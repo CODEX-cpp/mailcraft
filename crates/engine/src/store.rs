@@ -417,7 +417,7 @@ pub fn save_elsewhere(from: Option<&Path>, to: &Path, mailbox: &Mailbox) -> Resu
     if !gone && let Some(leads) = leads_nowhere(to) {
         return Err(leads_to_nothing(to, &leads));
     }
-    save_at(from, to, mailbox, gone)
+    save_at(from, to, mailbox, if gone { There::Nothing } else { There::Followed })
 }
 
 /// [`save_elsewhere`], to a name that was picked because nothing is there.
@@ -425,7 +425,18 @@ pub fn save_new(from: Option<&Path>, to: &Path, mailbox: &Mailbox) -> Result<(Sa
     if !nothing_at(to) {
         return Err(format!("{}: something is there already", to.display()));
     }
-    save_at(from, to, mailbox, true)
+    save_at(from, to, mailbox, There::Nothing)
+}
+
+/// What was at a name when it was looked at, before a mailbox is saved there ([`save_at`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum There {
+    /// No file, nor a link.
+    Nothing,
+    /// What its owner chose to save over: whatever the name leads to.
+    Followed,
+    /// A file that is written over, whatever is put at its name meanwhile.
+    Itself,
 }
 
 /// Why nothing is saved at `to`, a link that leads to `leads`.
@@ -433,8 +444,9 @@ fn leads_to_nothing(to: &Path, leads: &Path) -> String {
     format!("{}: its name leads to {}, where nothing is; nothing was written: save it under another name", to.display(), leads.display())
 }
 
-/// [`save_elsewhere`]; `gone`: no file was there, nor a link, when that was looked at.
-fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Result<(Saved, usize), String> {
+/// [`save_elsewhere`]; `there`: what was there when that was looked at.
+fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, there: There) -> Result<(Saved, usize), String> {
+    let gone = there == There::Nothing;
     let (fresh, before) = (gone && !has_folder_beside(to), lock(places()).own(&key_of(to)).map(|(_, place)| place.clone()));
     let documents = [PLAIN_DAV, SEALED_DAV].into_iter().filter(|end| fresh && is_gone(&beside(to, end))).collect::<Vec<_>>();
     #[cfg(test)]
@@ -443,10 +455,10 @@ fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, gone: bool) -> Res
     }
     // (The name itself where nothing was: a second look could find a link somebody put there since. One that is
     // there is followed again here: its owner chose to save over whatever it leads to.)
-    if gone {
-        begin_at(to);
-    } else {
-        stands_at(to, &resolve_now(to), true);
+    match there {
+        There::Nothing => begin_at(to),
+        There::Followed => stands_at(to, &resolve_now(to), true),
+        There::Itself => stands_at(to, to, true),
     }
     let moved = (|| {
         let missing = match from {
@@ -530,14 +542,116 @@ pub(crate) fn has_folder_beside(path: &Path) -> bool {
     [PLAIN, seal::FOLDER].iter().any(|end| fs::symlink_metadata(beside(path, end)).is_ok())
 }
 
-/// Write `mailbox`, kept at `from`, as a copy of its own at `to`, where nothing is, with its content (all that can
-/// be read) in a folder beside it; encrypted, when the mailbox is, with the same key, so that the copy gives
-/// nothing away. How many pieces of its content couldn't be read, and are missing from the copy.
-pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, String> {
-    // (After an error nothing of `to` is noted, or what was there before is.)
-    let (_, missing) = save_new(Some(from), to, mailbox)?;
+/// Write `mailbox`, kept at `from`, as a copy of its own at `to`, where nothing is or an earlier such
+/// copy, which it takes the place of: one self-contained file, or, of an encrypted mailbox, another
+/// encrypted with the same key (its content in a folder beside it), so that the copy gives nothing
+/// away. What `mailbox` keeps outside memory is read from beside `from` as it is written, and nothing
+/// is removed there meanwhile.
+///
+/// One that would lack any of it (a text, an attachment, the hidden text or the header lines of a
+/// message) is an error that names the message, and isn't written; a message that waits to be
+/// downloaded again ([`Message::unfetched`]) is in it as it is. More than one file holds is
+/// [`too_large`](crate::cmd::graph_switch::too_large), and isn't written either, nor is a message larger
+/// than one that is read back.
+pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
+    save_copy_said(from, to, mailbox).map_err(|e| e.to_string())
+}
+
+/// [`save_copy`], with why it isn't written as a text to say in the interface's language.
+pub fn save_copy_said(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, mailcraft_i18n::Text> {
+    let said = std::cell::Cell::new(None);
+    backed_up_whole(from, to, mailbox, &said).map_err(|e| said.take().unwrap_or_else(|| mailcraft_i18n::Text::verbatim(e)))
+}
+
+fn backed_up_whole(from: &Path, to: &Path, mailbox: &Mailbox, said: &std::cell::Cell<Option<mailcraft_i18n::Text>>) -> Result<u64, String> {
+    use crate::cmd::graph_switch::{message_too_large, too_large, unreadable};
+    let _reading = being_copied(from);
+    // (Nobody chose the name: only a copy written there in this run is written over, and no link is followed.)
+    let there = || format!("{}: something is there already", to.display());
+    let earlier =
+        shared(to).is_copy.load(Ordering::Relaxed) && fs::symlink_metadata(to).is_ok_and(|m| m.file_type().is_file()) && full_of_open(to).is_none();
+    if !earlier && !nothing_at(to) {
+        return Err(there());
+    }
+    let sealed = own_vault(from)?.is_some();
+    // (A session of its own reads it: the window's isn't on this thread.)
+    let mut s = crate::Session::new(mailbox.clone());
+    s.path = Some(from.to_path_buf());
+    if sealed {
+        s.content_source = Some(Arc::new(OnDisk));
+    }
+    let why = |text: mailcraft_i18n::Text| {
+        let english = text.to_string();
+        said.set(Some(text));
+        english
+    };
+    let being_written = std::cell::Cell::new(None);
+    let load = |id| {
+        being_written.set(Some(id));
+        let gaps = crate::session::CopyGaps::default();
+        let m = s.message_for_copy(id, &gaps).map_err(|e| e.to_string())?;
+        if gaps.files.get() == 0 || mailbox.message(id).is_some_and(|m| m.unfetched) {
+            return Ok(m);
+        }
+        Err(why(unreadable(mailbox, &m)))
+    };
+    if !sealed {
+        let over = format!("{}: {}", to.display(), export::over(MAX_MAILBOX_JSON));
+        let message_over = format!("{}: {}", to.display(), export::message_over());
+        #[cfg(test)]
+        if let Some(hook) = BEFORE_PLACE.take() {
+            hook();
+        }
+        let written = save_single_with(to, mailbox, load, |target| if target == to { Ok(()) } else { Err(there()) });
+        take_place(to);
+        shared(to).is_copy.fetch_or(written.is_ok(), Ordering::Relaxed);
+        return written.map_err(|e| {
+            if e == over {
+                why(too_large())
+            } else if e == message_over {
+                let m = being_written.get().and_then(|id| mailbox.message(id));
+                why(message_too_large(m.map_or("", |m| &m.subject)))
+            } else {
+                e
+            }
+        });
+    }
+    // (Its content is copied as files, and one that isn't there is passed over: all of it is read first.)
+    for id in mailbox.messages.keys() {
+        load(*id)?;
+    }
+    // (What waits to be downloaded again is missing there as it is here: named, and unavailable.)
+    let (saved, _) = save_at(from.into(), to, mailbox, if earlier { There::Itself } else { There::Nothing })?;
     take_place(to);
-    Ok(missing)
+    shared(to).is_copy.store(true, Ordering::Relaxed);
+    Ok(saved.bytes)
+}
+
+/// [`Content`], but never from memory: what a copy made of the content files themselves will hold.
+struct OnDisk;
+
+impl ContentSource for OnDisk {
+    fn fetch(&self, mailbox: &Path, r: &ContentRef) -> Result<Arc<Vec<u8>>, String> {
+        Content.fetch_fresh(mailbox, r)
+    }
+}
+
+/// The mailbox at a path is being copied, until this is dropped ([`being_copied`]).
+struct BeingCopied(Arc<Shared>);
+
+impl Drop for BeingCopied {
+    fn drop(&mut self) {
+        self.0.copying.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// While the answer is held, nothing the mailbox at `path` keeps on disk is removed: a copy of it is
+/// read from there, as it was when that began, and the mailbox may be changed and saved meanwhile.
+/// What was due to go does with the first save after it.
+fn being_copied(path: &Path) -> BeingCopied {
+    let shared = shared(path);
+    shared.copying.fetch_add(1, Ordering::Relaxed);
+    BeingCopied(shared)
 }
 
 /// Held to read by whatever writes a part of a mailbox outside a save (content written ahead, a
@@ -2002,6 +2116,10 @@ struct Shared {
     /// ([`keep_held`]): a sweep leaves the content they keep on disk alone, as it does for [`Pins`].
     /// Apart from `state`, so that holding one never waits for a save being written.
     held: Mutex<Pins>,
+    /// How many copies of the mailbox are being written from what is beside it ([`being_copied`]).
+    copying: AtomicUsize,
+    /// What is there is a copy this program wrote before a switch ([`save_copy`]): the next one may take its place.
+    is_copy: AtomicBool,
     /// How far the save holding `state` has got: read without that lock, which a save holds
     /// from start to end.
     progress: Progress,
@@ -2133,7 +2251,7 @@ fn temp_beside(path: &Path) -> PathBuf {
 }
 
 /// Whether `name` is a temporary file [`temp_beside`] made for `stem`.
-fn is_temp_of(name: &str, stem: &str) -> bool {
+pub(crate) fn is_temp_of(name: &str, stem: &str) -> bool {
     name.strip_prefix(stem).and_then(|rest| rest.strip_prefix('.')).and_then(|rest| rest.strip_suffix(".tmp")).is_some_and(|middle| {
         let mut parts = middle.split('-');
         let ok = |p: Option<&str>, hex: bool| p.is_some_and(|p| if hex { is_hex(p) } else { !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()) });
@@ -6723,6 +6841,9 @@ fn named_now(st: &State, file: &Path) -> Option<(HashSet<Digest>, bool)> {
 /// ([`forget_when_saved`]) that nothing names any more is removed from disk now. What was removed.
 pub fn forget_due(path: &Path, rev: u64) -> Swept {
     let shared = shared(path);
+    if shared.copying.load(Ordering::Relaxed) > 0 {
+        return Swept::default();
+    }
     let due_refs: Vec<Ref> = {
         let mut forgetting = lock(&shared.forgetting);
         let due = forgetting.iter().filter(|(at, _)| *at <= rev).map(|(_, r)| *r).collect();
@@ -6797,6 +6918,9 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
 /// file in this form nothing is removed, and nothing that isn't recognisably ours ever is.
 pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     let shared = shared(path);
+    if shared.copying.load(Ordering::Relaxed) > 0 {
+        return Ok(Swept::default());
+    }
     let mut st = lock(&shared.state);
     st.swept = Some(Instant::now());
     // (What is at its path now may name other content.)
@@ -6913,6 +7037,13 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
             if !meta.is_dir() && is_temp_of(name, stem) && old(&meta) {
                 remove(&entry.path(), &meta, &mut swept);
             }
+        }
+    }
+    // And of a copy of it that wasn't finished before a switch to Graph: a whole mailbox's size.
+    for stale in crate::cmd::graph_switch::unfinished_backups(&file) {
+        let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
+        if meta.is_file() && old(&meta) {
+            remove(&stale, &meta, &mut swept);
         }
     }
     Ok(swept)

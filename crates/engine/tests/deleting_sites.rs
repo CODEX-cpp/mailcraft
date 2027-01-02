@@ -121,6 +121,7 @@ const WRITES: &[&str] = &[
     "store::save_elsewhere(",
     "store::save_new(",
     "store::save_copy(",
+    "store::save_copy_said(",
     "store::save_single(",
     "store::save_single_with(",
     "file::keep_unsaved(",

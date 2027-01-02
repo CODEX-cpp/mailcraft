@@ -1232,6 +1232,14 @@ fn a_look_that_fails_is_not_remembered() {
     }
 }
 
+/// A copy of the mailbox at `from` with its content in folders of its own, as a backup that was opened and saved
+/// since has it; how many pieces are missing from it.
+pub(super) fn copy_with_folders(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, String> {
+    let missing = save_new(Some(from), to, mailbox)?.1;
+    chosen_anew(to);
+    Ok(missing)
+}
+
 /// A plain mailbox with a backup beside it, all of its content outside its file: the mailbox and the backup.
 fn backed_up(t: &Temp, mb: &Mailbox) -> (PathBuf, PathBuf) {
     let path = t.file();
@@ -1240,7 +1248,7 @@ fn backed_up(t: &Temp, mb: &Mailbox) -> (PathBuf, PathBuf) {
     fs::create_dir_all(&documents).unwrap();
     fs::write(documents.join("a".repeat(64)), "0\ndocument").unwrap();
     let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
-    save_copy(&path, &backup, &open(&path).unwrap().mailbox).unwrap();
+    copy_with_folders(&path, &backup, &open(&path).unwrap().mailbox).unwrap();
     (path, backup)
 }
 
@@ -1338,7 +1346,7 @@ fn a_backup_goes_whole_when_encryption_is_turned_on() {
     fs::create_dir_all(&documents).unwrap();
     fs::write(documents.join("a".repeat(64)), format!("0\n{}", SECRETS[6])).unwrap();
     let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
-    save_copy(&path, &backup, &open(&path).unwrap().mailbox).unwrap();
+    copy_with_folders(&path, &backup, &open(&path).unwrap().mailbox).unwrap();
     let parts = [backup.clone(), beside(&backup, PLAIN), beside(&backup, PLAIN_DAV)];
     let shown = convert::plain_copies(&path);
     assert!(parts.iter().all(|part| part.exists() && shown.contains(part)), "{shown:?}");
@@ -1558,6 +1566,13 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
                     let new = t.0.join("new").join("new.mailcraft");
                     let done = write(&mut s, &path, &new);
                     assert!(snapshot(&theirs) == before, "{why}");
+                    // (What was in the folder that is gone is missing; nothing else is.)
+                    let whole = how != Some(Exchanged::Gone) && (cfg!(unix) || how != Some(Exchanged::Aside));
+                    if *name == "backup" && !whole {
+                        // A backup that would lack anything isn't made, and leaves nothing.
+                        assert!(done.is_err() && nothing_at(&new), "{why}: {done:?}");
+                        continue;
+                    }
                     if *own && how.is_some() {
                         assert!(done.unwrap_err().contains(ELSEWHERE), "{why}");
                         // (What removes MailCraft's data keeps this key.)
@@ -1579,8 +1594,6 @@ fn every_way_a_mailbox_is_written_lands_in_its_place() {
                     }
                     let mut opened = open(&at).unwrap();
                     assert_eq!(opened.mailbox.messages.len(), mb.messages.len(), "{why}");
-                    // (What was in the folder that is gone is missing; nothing else is.)
-                    let whole = how != Some(Exchanged::Gone) && (cfg!(unix) || how != Some(Exchanged::Aside));
                     if whole {
                         assert_eq!(opened.unavailable, 0, "{why}");
                         load_all(&at, &mut opened.mailbox).unwrap_or_else(|e| panic!("{why}: {e}"));

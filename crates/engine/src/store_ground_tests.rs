@@ -303,7 +303,7 @@ fn a_links_folder_exchanged_while_a_copy_in_it_goes_loses_nothing() {
         assert!(link(&file, &path));
         let s = session_at(&path);
         let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
-        save_copy(&path, &backup, &s.mailbox).unwrap();
+        copy_with_folders(&path, &backup, &s.mailbox).unwrap();
         assert!(backup.parent() == Some(&*links) && convert::plain_copies(&path).contains(&backup));
         deep_copy(&links, &theirs);
         let before = all_of(&theirs);

@@ -129,7 +129,7 @@ fn missing_header_lines_are_counted() {
     }
     clear_cache();
     let blocks = mb.messages.values().map(|m| Ref::of(&m.header_block.data).hash).collect::<std::collections::HashSet<_>>().len();
-    assert_eq!(save_copy(&path, &t.0.join("copy.mailcraft"), &s.mailbox).unwrap(), blocks);
+    assert_eq!(copy_with_folders(&path, &t.0.join("copy.mailcraft"), &s.mailbox).unwrap(), blocks);
 }
 
 /// A piece that can't be read is missing from the copy, which has all the others.
@@ -149,7 +149,7 @@ fn a_piece_that_cant_be_read_is_missing_and_the_rest_is_copied() {
     }
     clear_cache();
     let to = t.0.join("copy.mailcraft");
-    let missing = crate::test_support::without_second_names(|| save_copy(&path, &to, &s.mailbox));
+    let missing = crate::test_support::without_second_names(|| copy_with_folders(&path, &to, &s.mailbox));
     assert_eq!(missing, Ok(1));
     is_whole(&to, &s.mailbox, None, 1, "one can't be read");
 }

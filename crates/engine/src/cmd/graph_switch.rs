@@ -10,8 +10,11 @@
 //!    an ordinary Send/Receive; the switch waits, offline included, and happens with the first
 //!    answer after one that left nothing waiting. Nothing is ever pushed by the switch itself.
 //! 2. **A backup** of the whole mailbox, as it is at that moment, is written beside the mailbox
-//!    file, with the date in its name, and its content in folders of its own (`store::save_copy`).
-//!    Nothing is changed unless that worked.
+//!    file, with the date in its name, as one file that holds everything, what the mailbox keeps
+//!    only on disk included (`store::save_copy`; an encrypted mailbox's is encrypted too, its
+//!    content beside it). Nothing is changed unless that worked: one that would lack anything a
+//!    message keeps on disk isn't written, nor one file larger than MailCraft reads ([`too_large`]).
+//!    A copy the window had written while the mailbox changed is written again.
 //! 3. **The account becomes a Microsoft account** (`AccountKind::Microsoft`): no mail servers,
 //!    its sign-in kept. Every message the IMAP server has is dropped here, to come down afresh
 //!    through Graph; nothing is told to any server. The Return times of snoozed mail are kept for
@@ -31,6 +34,7 @@
 
 use std::collections::HashSet;
 
+use mailcraft_i18n::{Arg, Text};
 use mailcraft_model::{Account, AccountKind, Folder, FolderKind, GraphSwitch, Id, Mailbox, Message, clean_name};
 use serde_json::{Value, json};
 
@@ -42,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.graphSwitch", "Switch to Microsoft Graph", "File › Info", graph_switch)
             .pure()
             .params(
-                r#"{"account"?: number (default: the first Microsoft account still on IMAP), "answer": "switch"|"switchWithout"|"later"} — for a Microsoft account kept in step by IMAP. later: it stays on IMAP. switch: once nothing waits for the IMAP server (else answers how much does, and a Send/Receive goes first); switchWithout: at once, leaving what waits for the IMAP server in the backup (answers how many changes as `leftBehind`). Either backs the mailbox file up beside itself with the date in its name (answers how many pieces of its content couldn't be read, and are missing from that copy, as `unavailable`), and makes the account one kept in step through Microsoft Graph; its mail comes down afresh (snoozed mail keeps its Return times), what is only on this computer stays"#,
+                r#"{"account"?: number (default: the first Microsoft account still on IMAP), "answer": "switch"|"switchWithout"|"later"} — for a Microsoft account kept in step by IMAP. later: it stays on IMAP. switch: once nothing waits for the IMAP server (else answers how much does, and a Send/Receive goes first); switchWithout: at once, leaving what waits for the IMAP server in the backup (answers how many changes as `leftBehind`). Either backs the mailbox file up beside itself with the date in its name, and makes the account one kept in step through Microsoft Graph; its mail comes down afresh (snoozed mail keeps its Return times), what is only on this computer stays"#,
             )
             .when(has_imap_microsoft),
     ]
@@ -103,13 +107,12 @@ fn graph_switch(s: &mut Session, v: &Value) -> CmdResult {
     // What won't reach the IMAP server now: the changes not pushed. (The Outbox stays, and is sent
     // through Graph.) All of it is in the backup, which is written first.
     let left_behind = left_behind(s, account);
-    let (backup, unavailable) = back_up(s, account)?;
+    let backup = back_up(s, account)?;
     let done = switch(s, account)?;
     Ok(json!({
         "account": account,
         "switched": true,
         "backup": backup,
-        "unavailable": unavailable,
         "dropped": done.dropped,
         "drafts": done.drafts,
         "kept": done.kept,
@@ -125,26 +128,26 @@ pub fn left_behind(s: &Session, account: Id) -> usize {
     super::account::unpushed(s, account).saturating_add(super::account::originals_waiting(s, account))
 }
 
-/// Write the whole mailbox, as it is now, beside the mailbox file, with today's date in its name
-/// and its content in folders of its own; answers where, and how many pieces of the content couldn't be read. In the copy, `account` is as it was before its owner was asked:
+/// Write the whole mailbox, as it is now, beside the mailbox file, with today's date in its name;
+/// answers where. In the copy, `account` is as it was before its owner was asked:
 /// opened again, it is asked again rather than switched by itself. A mailbox that isn't kept in a
 /// file isn't switched: there would be nowhere to keep the copy.
 ///
 /// A copy the window already had written off its own thread for `account`
 /// ([`Session::graph_switch_backup`]) is taken instead, while it is still there.
 #[cfg(not(target_arch = "wasm32"))]
-fn back_up(s: &mut Session, account: Id) -> Result<(String, usize), CmdError> {
-    if let Some((_, path, missing)) = s.graph_switch_backup.take().filter(|(of, path, _)| *of == account && path.is_file()) {
-        return Ok((path.to_string_lossy().into_owned(), missing));
+fn back_up(s: &mut Session, account: Id) -> Result<String, CmdError> {
+    if let Some((_, path)) = s.graph_switch_backup.take().filter(|(of, path)| *of == account && path.is_file()) {
+        return Ok(path.to_string_lossy().into_owned());
     }
     let (target, copy) = prepare_backup(s, account)?;
     let from = s.path.clone().unwrap_or_default();
-    let missing = crate::store::save_copy(&from, &target, &copy).map_err(|e| fail(copy_failed(&e)))?;
-    Ok((target.to_string_lossy().into_owned(), missing))
+    crate::store::save_copy_said(&from, &target, &copy).map_err(|e| CmdError::Said(copy_failed(e)))?;
+    Ok(target.to_string_lossy().into_owned())
 }
 
 #[cfg(target_arch = "wasm32")]
-fn back_up(_: &mut Session, _: Id) -> Result<(String, usize), CmdError> {
+fn back_up(_: &mut Session, _: Id) -> Result<String, CmdError> {
     Err(fail("the browser can't keep a copy of the mailbox beside it: switch in the desktop app"))
 }
 
@@ -164,9 +167,85 @@ pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, M
     Ok((target, copy))
 }
 
-/// Why nothing changed, when the copy couldn't be written.
-pub fn copy_failed(why: &str) -> String {
-    format!("the copy of the mailbox couldn't be written, so nothing was changed ({why})")
+/// The owner asked `account` to switch while a run was under way: it is noted as switching, as when
+/// something waits for the IMAP server, and the host asks for the switch again once the run ended.
+pub fn note_switching(s: &mut Session, account: Id) {
+    if let Ok(a) = s.mailbox.account_mut(account)
+        && a.on_imap_with_microsoft()
+        && a.graph_switch != GraphSwitch::Switching
+    {
+        a.graph_switch = GraphSwitch::Switching;
+        s.mailbox_changed();
+    }
+}
+
+/// The copy for `account` couldn't be written: a switch that had waited for its IMAP server doesn't go
+/// on waiting for it, as the server isn't why. Its owner is asked again.
+pub fn call_off(s: &mut Session, account: Id) {
+    if let Ok(a) = s.mailbox.account_mut(account)
+        && a.graph_switch == GraphSwitch::Switching
+    {
+        a.graph_switch = GraphSwitch::NotAsked;
+        s.mailbox_changed();
+    }
+}
+
+/// Why nothing changed, when the mailbox is more than the copy, one file, holds.
+pub fn too_large() -> Text {
+    said!("your mailbox is too large for the copy that is saved first, so nothing was changed")
+}
+
+/// Why nothing changed, when the message `subject` is more than one the copy is read back with.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn message_too_large(subject: &str) -> Text {
+    said!(
+        "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again",
+        subject = named(subject)
+    )
+}
+
+/// Why nothing changed, when part of the message `m` of `mb` isn't there for the copy, and the way
+/// out. The copy is of the whole mailbox: the message may be in any account, and in Deleted Items too,
+/// so only deleting it permanently helps; and which folder it is in is said.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn unreadable(mb: &Mailbox, m: &Message) -> Text {
+    let subject = named(&m.subject);
+    let folder = mb.folder(m.folder).map_or(Arg::Plain(String::new()), |f| match f.kind.default_name() {
+        usual if usual == f.name => Arg::folder(usual),
+        _ => Arg::Plain(clean_name(&f.name).unwrap_or_default()),
+    });
+    let account = mb.account(m.account).map(|a| a.shown_name(120)).unwrap_or_default();
+    if on_imap(m) || m.server.is_some() {
+        said!(
+            "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it",
+            subject = subject,
+            folder = folder,
+            account = account
+        )
+    } else {
+        said!(
+            "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently",
+            subject = subject,
+            folder = folder,
+            account = account
+        )
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn named(subject: &str) -> Arg {
+    clean_name(subject).map_or(Arg::words("(no subject)"), Arg::Plain)
+}
+
+/// Why nothing changed, when the copy couldn't be written: one of the texts above as it is, or what
+/// the system said.
+pub fn copy_failed(why: Text) -> Text {
+    if why.is_verbatim() { said!("the copy of the mailbox couldn't be written, so nothing was changed ({why})", why = Arg::said(why)) } else { why }
+}
+
+/// [`copy_failed`], when whatever wrote it ended without a word.
+pub fn copy_stopped() -> Text {
+    said!("the copy of the mailbox couldn't be written, so nothing was changed ({why})", why = Arg::words("it stopped unexpectedly"))
 }
 
 /// `mailbox (backup 2026-10-16).mailcraft` beside `mailbox.mailcraft`; with a number when that is
@@ -195,6 +274,16 @@ pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn parts_of_backups(path: &std::path::Path, ends: &[&str]) -> Vec<std::path::PathBuf> {
     called_as_backups(path, |name| ends.iter().find_map(|end| name.strip_suffix(end)))
+}
+
+/// What was written of such copies and never finished (MailCraft was closed, or stopped, meanwhile):
+/// the temporary files that go by their names.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn unfinished_backups(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    called_as_backups(path, |name| {
+        let (backup, _) = name.strip_suffix(".tmp")?.rsplit_once('.')?;
+        crate::store::is_temp_of(name, backup).then_some(backup)
+    })
 }
 
 /// The entries beside the mailbox file at `path` whose names, by what `of` makes of them, are those
