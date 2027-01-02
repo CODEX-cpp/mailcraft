@@ -475,10 +475,25 @@ impl Windows {
         self.last
     }
 
+    /// The windows that are open, and whether the control channel opened each ([`Open::by_agent`]).
+    pub(crate) fn numbers(&self) -> Vec<(u64, bool)> {
+        self.open.iter().map(|w| (w.id, w.by_agent)).collect()
+    }
+
     /// Whether the window `id` is the control channel's ([`Open::by_agent`]).
     #[cfg(test)]
     pub(crate) fn is_agents(&self, id: u64) -> bool {
         self.open.iter().any(|w| w.id == id && w.by_agent)
+    }
+
+    /// Whether a message file that isn't in the mailbox is shown inside the main window.
+    pub(crate) fn shows_a_file(&self) -> bool {
+        self.open.iter().any(|w| w.embedded && matches!(w.what, What::File { .. }))
+    }
+
+    /// Whether `layer` is one of the windows shown inside the main one.
+    pub(crate) fn shown_in(&self, layer: egui::LayerId) -> bool {
+        self.open.iter().any(|w| layer == embedded_layer(w.id))
     }
 
     /// The number the newest window was given, for [`Self::opened_by_agent_after`].
@@ -541,6 +556,14 @@ impl Windows {
     /// Whether a window asks whether to save what is in it before it closes.
     pub(crate) fn asks(&self) -> bool {
         self.open.iter().any(|w| w.asking)
+    }
+
+    /// None of them asks any more, as Cancel leaves it: they stay open, and so does the main window.
+    pub(crate) fn stay(&mut self) {
+        for window in self.open.iter_mut().filter(|w| w.asking) {
+            window.asking = false;
+            self.quitting = false;
+        }
     }
 
     /// Whether a window of the system is about to open, which the host lists the monitors for
@@ -986,7 +1009,8 @@ pub(crate) fn takes_away(app: &MailApp, id: &str, p: &Value, item: Id) -> bool {
 /// Whether an agent's `ui.openWindow` or `ui.eventWindow` would overwrite what the owner typed in
 /// an appointment's window and hasn't saved (#494): another time somebody proposed, put into its
 /// fields, or the Appointment Recurrence dialog closed with what was filled in, by itself or with
-/// the window (`"do": "close"`, which asks the owner only about what the form holds).
+/// the window (`"do": "close"`, whose question about the rest is the window's to ask, and never
+/// an agent's to bring up).
 pub(crate) fn overwrites_unsaved(app: &MailApp, id: &str, p: &Value) -> bool {
     match id {
         "ui.openWindow" if p.get("proposed").is_some_and(Value::is_object) => {
@@ -1001,9 +1025,10 @@ pub(crate) fn overwrites_unsaved(app: &MailApp, id: &str, p: &Value) -> bool {
                 .open
                 .iter()
                 .rev()
-                .filter_map(|w| w.what.form().and_then(Form::event).map(|f| (w.id, f)))
-                .find(|(w, _)| wanted.is_none_or(|id| *w == id));
-            event.is_some_and(|(_, form)| form.recurrence_touched())
+                .filter_map(|w| w.what.form().and_then(Form::event).map(|f| (w, f)))
+                .find(|(w, _)| wanted.is_none_or(|id| w.id == id));
+            let closes = p.get("do").and_then(Value::as_str) == Some("close");
+            event.is_some_and(|(w, form)| form.recurrence_touched() || closes && w.what.dirty())
         }
         _ => false,
     }
@@ -1641,7 +1666,8 @@ fn frame(app: &mut MailApp, ui: &mut Ui, window: &mut Open, wish: Keys, closing:
         // By what the item is called, or else by what its window is.
         let named = window.what.form().and_then(Form::event).map(|form| form.subject().to_string()).filter(|name| !name.is_empty());
         let name = named.unwrap_or_else(|| window.title.clone());
-        match crate::dialogs::unsaved_changes(ui.ctx(), &mut app.hit, window.id, &name) {
+        let work = crate::agent_gate::work(app);
+        match crate::dialogs::unsaved_changes(ui.ctx(), &mut app.hit, window.id, &name, work) {
             None => {}
             // A message being written: Save puts it in Drafts and closes it, Don't Save closes it
             // as it was last saved (#286). One that can't be saved stays, and why is said.
@@ -2706,6 +2732,8 @@ mod tests {
 
     /// Answer the question a window asks about its unsaved changes.
     fn answer(harness: &mut Harness, window: u64, kind: &str) {
+        // (Once it could be read.)
+        harness.run_steps(45);
         let rect = harness.state().hit.rect(kind, window).unwrap_or_else(|| panic!("window {window} doesn't ask ({kind})"));
         click(harness, rect.center(), 1);
     }
@@ -3742,7 +3770,7 @@ mod tests {
         // Friday's, opened as the calendar opens it: asked first.
         run(&mut harness, "calendar.select", json!({"id": standup, "day": "2026-10-16"}));
         assert_eq!(harness.state_mut().run("ui.openWindow", json!({"event": standup})).unwrap()["pending"], "confirm");
-        harness.run_steps(3);
+        harness.run_steps(45);
         assert!(says(&harness, "Open Recurring Item") && harness.state().windows.is_empty());
         click_label(&mut harness, "Just This One");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
@@ -3768,7 +3796,7 @@ mod tests {
         // The entire series, the same way: the series changes, and nothing more is asked.
         run(&mut harness, "calendar.select", json!({"id": standup, "day": "2026-10-15"}));
         let _ = harness.state_mut().run("ui.openWindow", json!({"event": standup}));
-        harness.run_steps(3);
+        harness.run_steps(45);
         click_label(&mut harness, "The Entire Series");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
         assert!(typed(&harness, &crate::dates::numeric(series.start.date)) && bar_rect(&harness, w, "recurrence").is_some());
@@ -3781,7 +3809,7 @@ mod tests {
         // Delete, from the window of one occurrence, deletes that one.
         run(&mut harness, "calendar.select", json!({"id": standup, "day": "2026-10-20"}));
         let _ = harness.state_mut().run("ui.openWindow", json!({"event": standup}));
-        harness.run_steps(3);
+        harness.run_steps(45);
         click_label(&mut harness, "Just This One");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
         bar(&mut harness, w, "delete");

@@ -198,6 +198,33 @@ impl State {
         matches!(self.step, Some(Step::Converting { .. } | Step::Clearing))
     }
 
+    /// Whether a page of it is up: each asks the owner something, or says what is going on.
+    pub(crate) fn open(&self) -> bool {
+        self.step.is_some()
+    }
+
+    /// Whether its page has a field for the recovery key, or a group of it.
+    pub(crate) fn asks_for_a_secret(&self) -> bool {
+        match &self.step {
+            Some(Step::TypeBack { .. } | Step::Unlock { .. }) => true,
+            None
+            | Some(
+                Step::Asking
+                | Step::TurnOn { .. }
+                | Step::Show(_)
+                | Step::TurnOff
+                | Step::Left { .. }
+                | Step::Looking
+                | Step::Clearing
+                | Step::Converting { .. }
+                | Step::Missing { .. }
+                | Step::ShowAgain(_)
+                | Step::PlainHere(_)
+                | Step::Said(_),
+            ) => false,
+        }
+    }
+
     /// What `ui.inspect` says of it: the page, never what is on it.
     pub(crate) fn inspect(&self) -> Value {
         match &self.step {
@@ -697,7 +724,8 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
             let field = ui
                 .horizontal(|ui| {
                     let label = ui.label(tl!("Group of the recovery key"));
-                    ui.add(TextEdit::singleline(typed).char_limit(16).desired_width(120.0).font(egui::TextStyle::Monospace)).labelled_by(label.id)
+                    ui.add(TextEdit::singleline(typed).password(watch.captured).char_limit(16).desired_width(120.0).font(egui::TextStyle::Monospace))
+                        .labelled_by(label.id)
                 })
                 .inner;
             if *wrong {

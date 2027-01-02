@@ -400,7 +400,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   own (`tooManyRecipients`), so what isn't looked at is never let through unasked. What they don't cover: only `compose.send`
   is checked (Send Again of a message held in an Outbox, and meeting requests and their answers,
   are not); the known correspondents are the contacts and Sent Items as the owner made them (a
-  contact or mail an agent put there doesn't count, above); and an agent allowed input (`--allow input`) can press any button, a question's included.
+  contact or mail an agent put there doesn't count, above); and an agent allowed input (`--allow input`)
+  can press most buttons, but no question's, and none of them mails anything without the owner's yes.
 - **A meeting invitation does not rewrite a meeting it isn't about.** An invitation carrying the
   `UID` of a meeting on a local calendar changes or removes it only when it names the same
   organizer (`crates/engine/src/cmd/calendar/invitation.rs`, `same_organizer`); the bar shows the
@@ -841,6 +842,66 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
   people invited.
+- **A question is answered only once it could be read.** The buttons of an agent's question do
+  nothing until that question has been on the screen for half a second without a break: over
+  everything else in the main window (it is brought to the top in each frame), in a window that has the
+  keyboard and that the system doesn't call minimised or covered, with its buttons standing still.
+  Each question is timed for itself, the time starts again when one of these stops being so, and a
+  press that began before then counts for nothing. A click, a tap, a screen reader and Space wait
+  alike. Enter and Escape say no, as before. Until the owner has answered, an agent only reads
+  (the next point). A window of another program that covers part
+  of this one without taking the keyboard isn't noticed, and where drawing alone takes more than a
+  second a frame the buttons may stay off: Escape still says no.
+  In a question of the window's own, the button that deletes, discards, switches or sends waits in the
+  same way, unless the owner's hand brought up that dialog (`crates/ui-egui/src/agent_gate.rs`:
+  `OnScreen`; tests in `agent_answers_tests.rs`, `agent_questions_tests.rs`).
+- **The window's questions are the window's to ask, and the answer is for what they asked about.** An agent
+  brings up none of these questions by name. By default no command of an agent's brings up a dialog that can
+  change anything; one that was allowed everything a dialog can do may open it, except over a message the owner
+  has written in, and never Search Commands, which runs any command (`Dialog::runs`, which names every dialog
+  and what it runs, and `agent_gate::dialog_refused`). A question that comes up by
+  its input or by a page the owner let it open goes by itself, as a no, when nobody answers. Discard is
+  for the message it was asked about, as it was written then, and Send unencrypted likewise: one that
+  changed meanwhile is asked about anew, and one that is gone leaves nothing to discard
+  (`agent_gate.rs`: `begin`; `dialogs.rs`: `same_message`; tests in `agent_questions_tests.rs`).
+- **The gate reads what the command reads.** A number may be written `12` or `12.0`: the request is put in one form
+  before anything judges it, and that form is judged, shown in the question, held to the yes and run
+  (`agent_gate::gate`, `agent::check`; test `a_number_is_judged_as_the_command_reads_it` over every command an
+  agent is asked about).
+- **What an agent started or changed isn't mailed by a stray key or click.** A message is marked, and so are its
+  draft, its copy in the Outbox and the server's copy of a draft changed in both places; nothing an agent does
+  takes the mark off. An appointment's window an agent opened or changed is marked too, and, until MailCraft is
+  closed, an item of the calendar it changed. Every button that mails something has one judge. Pressed with the
+  keyboard for what is marked, it asks first: for a message with whom it goes to, Bcc too, and its subject, with
+  no answer on Enter and a yes for the message as it was then. A click counts only once the button has stood in
+  front in one place for half a second since it came and since the agent's last change. What an agent's input
+  presses is asked about whatever it would mail. What the owner wrote and no agent touched is asked about no more
+  than before (`agent_gate.rs`: `mark_changed`, `send_pressed`, `send_question`; tests in `agent_send_tests.rs`;
+  `send_routes_tests.rs` goes over every command that mails something).
+- **While the owner answers or types a secret, an agent only reads.** While a question is up, an agent's or
+  one of the window's own, and while a window has a field for a password, a passphrase, a PIN, a recovery key
+  or a private address and for three seconds after, one gate on every request of an agent's lets through the
+  reads it lists and nothing else, whatever the agent was allowed: no input, focus, size, picture, command or
+  question. A command or method that is new is refused until somebody lists it. Input sent before is dropped,
+  and a command that waited for a download goes on waiting. What is typed after those three seconds goes where
+  the keyboard is, as ever (`agent_gate.rs`: `READS`, `held`; `Dialog::asks_for_a_secret` and
+  `Dialog::asks` name every dialog, so that a new one doesn't build until it is decided; tests in
+  `agent_held_tests.rs`, `agent_questions_tests.rs`). The bars above a message and the list, which can
+  stay for days, are no questions, and hold nobody.
+- **An agent doesn't wear the owner down.** After a no, or no answer, a question of the same class isn't put up again
+  for half a minute, and for twice as long after each further no, an hour at most. An agent with no
+  identity of its own can't be told from another: the time is for all of them (`agent_gate.rs`:
+  `not_again`).
+- **What an agent reads of the settings is listed.** `ui.inspect`, `ui.alerts` and `app.status` need
+  no yes, so an agent's answer holds only the fields in `crates/ui-egui/src/agent_settings.rs`, at
+  every level, each setting beside a command that is safe for agents. A new field is left out until
+  somebody lists it (tests in `agent_settings_tests.rs`).
+- **What an agent is given a picture of is listed.** `ui.screenshot` needs no yes either. Mail, the
+  calendar, people and tasks and the dialogs in `crates/ui-egui/src/agent_pages.rs` are given; File,
+  any other dialog and any menu or list over the window are refused, by what was drawn from when the
+  picture was asked for until it is there, and `ui.inspect` then gives no places of controls. A new
+  page is refused until somebody lists it. Ordinary views are given as they look: that the
+  program works offline, say, can be seen in them (tests in `agent_pages_tests.rs`).
 - **The bridge checks the app.** The MCP bridge (`mailcraft-cli mcp --connect`) sends the control
   key only to a program that has proved it holds it: it sends a random nonce and the app answers
   HMAC-SHA256 keyed with the control key over the nonce, a direction label and both ends of that

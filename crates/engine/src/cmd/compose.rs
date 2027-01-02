@@ -2876,6 +2876,8 @@ fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -
         }),
         send_at: c.send_at,
         message_id,
+        // (Kept in the Outbox too: taken back out of it, it is still an agent's.)
+        agent_started: c.agent_started,
         ..Default::default()
     })
 }

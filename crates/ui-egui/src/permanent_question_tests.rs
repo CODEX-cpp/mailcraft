@@ -162,7 +162,8 @@ fn both_layouts_draw_the_red_button_and_cancel_stays_plain() {
             ask = ask.or("Other way", json!({"a": 1})).or("Another way", json!({"b": 1}));
         }
         w.state_mut().dialog = Some(Dialog::Confirm { command: "folder.delete".into(), params: json!({}), ask: Box::new(ask) });
-        w.run_steps(4);
+        // (Red once it answers.)
+        w.run_steps(45);
         let shapes: Vec<Shape> = w.output().shapes.iter().map(|c| c.shape.clone()).collect();
         let mut all = Vec::new();
         rects(&shapes, &mut all);

@@ -808,7 +808,7 @@ fn a_message_being_written_is_asked_about_when_the_read_mailbox_takes_over() {
         held.lock().unwrap()[0].2.send(Ok(())).unwrap();
         h.run_steps(2);
         let app = h.state_mut();
-        let Some(crate::dialogs::Dialog::DiscardDraft { then, params }) = app.dialog.take() else { panic!("{answer}: not asked") };
+        let Some(crate::dialogs::Dialog::DiscardDraft { then, params, .. }) = app.dialog.take() else { panic!("{answer}: not asked") };
         assert_eq!(then, "file.open");
         assert_ne!(app.session.path.as_deref(), Some(file.as_path()), "nothing opens before the answer");
         crate::dialogs::leave_message(app, answer, &then, params);
@@ -996,6 +996,7 @@ fn replacing_a_stored_mailbox_asks_first_and_offers_the_download_as_a_step_of_it
     h.get_by_label("Start Over and Replace It").click();
     h.run_steps(3);
     assert!(kept.borrow().replaced.is_empty(), "asked first");
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     // The copy, and nothing replaced in the same click: a second question.
@@ -1038,6 +1039,7 @@ fn a_copy_whose_question_was_cancelled_is_asked_for_again() {
     let (mut h, kept, _) = stored_unreadable(true);
     h.get_by_label("Start Over and Replace It").click();
     h.run_steps(3);
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     assert!(h.state().stored_copy.is_some());
@@ -1080,6 +1082,7 @@ fn another_mailbox_before_this_tab_keeps_the_stored_one_asks_for_the_copy_and_sa
         assert_eq!(h.state_mut().run("file.open", json!({"name": "other.mailcraft", "data": data})), Ok(json!({"pending": "confirm"})), "{waits:?}");
         h.run_steps(3);
         assert_eq!(h.state().session.mailbox.messages.len(), 2, "asked first");
+        h.run_steps(45);
         h.get_by_label("Download a Copy First").click();
         h.run_steps(3);
         assert_eq!(kept.borrow().downloaded.last().map(|(_, b)| b.clone()), Some(b"S".to_vec()));
@@ -1101,6 +1104,7 @@ fn edits_after_the_copy_are_saved_before_another_mailbox_and_ask_for_a_fresh_cop
     let (mut h, kept) = kept_as_usual();
     h.state_mut().run("file.new", json!({})).unwrap();
     h.run_steps(3);
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     let before = h.state().session.mailbox.messages.len();
@@ -1125,6 +1129,7 @@ fn what_another_tab_saves_after_the_download_is_never_replaced() {
     assert!(h.query_by_label_contains("What is stored in this browser now, which isn't the mailbox in this window, is lost.").is_some());
     // Another tab saved B while the question was open: B is what is downloaded.
     kept.borrow_mut().stored = Some(b"B".to_vec());
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     assert_eq!(kept.borrow().downloaded, [("stored-mailbox.mailcraft".to_string(), b"B".to_vec())]);
@@ -1231,6 +1236,7 @@ fn another_mailbox_in_place_of_the_one_kept_in_the_browser_offers_the_copy_first
     assert_eq!(h.state_mut().run("file.new", json!({})), Ok(json!({"pending": "confirm"})));
     h.run_steps(3);
     assert_eq!(h.state().session.mailbox.messages.len(), before, "asked first");
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     assert_eq!(kept.borrow().downloaded, [("stored-mailbox.mailcraft".to_string(), b"ab".to_vec())]);
@@ -1246,6 +1252,7 @@ fn another_mailbox_waits_when_what_is_kept_changed_since_the_copy() {
     let before = h.state().session.mailbox.messages.len();
     h.state_mut().run("file.new", json!({})).unwrap();
     h.run_steps(3);
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     kept.borrow_mut().stored = Some(b"abc".to_vec());
@@ -1267,6 +1274,8 @@ fn another_mailbox_waits_when_what_is_kept_changed_since_the_copy() {
 fn the_copy_before_another_mailbox_has_the_change_made_a_moment_ago() {
     let (mut h, kept) = kept_as_usual();
     h.state_mut().run("mail.markAllRead", json!({})).unwrap();
+    // (The owner's own click, so the question answers at once.)
+    h.state_mut().by_hand = true;
     h.state_mut().run("file.new", json!({})).unwrap();
     h.run_steps(3);
     h.get_by_label("Download a Copy First").click();
@@ -1284,6 +1293,7 @@ fn a_mailbox_dropped_on_the_browser_window_asks_for_the_copy_first() {
     inbox.lock().unwrap().push(crate::Delivered::dropped("other.mailcraft".into(), dropped));
     h.run_steps(5);
     assert_eq!(h.state().session.mailbox.messages.len(), 2, "asked first");
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     assert_eq!(kept.borrow().downloaded.len(), 1);
@@ -1321,6 +1331,7 @@ fn another_mailbox_is_saved_at_once_and_asks_for_the_copy_with_autosave_off_too(
     let (mut h, kept) = kept_as_usual();
     h.state_mut().run("file.new", json!({})).unwrap();
     h.run_steps(3);
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     h.get_by_label("I Have the Copy: Replace It").click();
@@ -1370,6 +1381,7 @@ fn a_replace_asked_about_one_mailbox_never_writes_another_opened_meanwhile() {
     state.set(StoredState::Behind);
     h.state_mut().run("ui.replaceStoredMailbox", json!({})).unwrap();
     h.run_steps(3);
+    h.run_steps(45);
     h.get_by_label("Download a Copy First").click();
     h.run_steps(3);
     // The yes is bound to the mailbox in the window when it was asked.

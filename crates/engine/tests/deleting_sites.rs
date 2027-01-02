@@ -39,6 +39,11 @@ const REMOVING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store_convert.rs", 7, "Watch's own methods, which ask first (6); what says a change began, asked first"),
     ("crates/engine/src/store_before.rs", 3, "the temporary just written; what isn't a file in the place of one, itself"),
     ("crates/engine/src/store_stream.rs", 2, "the temporary just written"),
+    (
+        "crates/engine/src/store_own.rs",
+        3,
+        "a note of how a mailbox was last saved, in MailCraft's own settings, by the name made of that mailbox's path",
+    ),
     ("crates/engine/src/words.rs", 3, "the word index, by name"),
     (
         "crates/engine/src/mailbox_lock.rs",
@@ -103,6 +108,7 @@ const PLACES: &[&str] = &["AtomicFile::create(", "write_atomic(", "fs::hard_link
 const PLACING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store.rs", 7, "the mailbox file, by store::standing; a copy where the owner said; content by its hash; a name nothing has"),
     ("crates/engine/src/store_convert.rs", 2, "the mailbox file, by store::standing; what is noted beside it"),
+    ("crates/engine/src/store_own.rs", 1, "the same note, in MailCraft's own settings"),
     ("crates/engine/src/words.rs", 1, "the word index beside the mailbox file"),
     ("crates/mobile/src/keep.rs", 1, "the number ids go on from, in the app's own folder, given by the phone's system"),
     ("crates/ui-egui/src/report_problem.rs", 1, "a report where the owner said"),
@@ -161,11 +167,11 @@ const LOOKING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store.rs", 5, "where a name leads as it is opened; a folder's own place, compared"),
     ("crates/engine/src/store_convert.rs", 4, "two names compared; two folders compared, to list what is in them once; a disk"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
+    ("crates/engine/src/store_own.rs", 2, "which mailbox a note is about: the name of the note, in MailCraft's own settings"),
     ("crates/engine/src/test_support.rs", 1, "a test's"),
     ("crates/engine/src/within.rs", 2, "the folder an agent may use"),
     ("crates/mcp/src/files.rs", 2, "the folder an agent may use"),
     ("crates/ui-egui/src/data_removal.rs", 2, "two names compared; what the owner is shown before all of it goes"),
-    ("crates/ui-egui/src/unconfirmed.rs", 1, "a name compared"),
 ];
 
 /// The same in the store's own files (`crates/engine/src/store*.rs`), which call them by their bare names; each look
@@ -175,6 +181,7 @@ const LOOKING_IN_STORE: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store.rs", 30, "itself; resolve_now as a file is opened or a new place noted; the rest to read, or to say where a part is"),
     ("crates/engine/src/store_convert.rs", 18, "what is beside it, to read and to say; accept_plain, about a file that isn't open"),
     ("crates/engine/src/store_seal.rs", 2, "by which name a vault is known"),
+    ("crates/engine/src/store_own.rs", 2, "which mailbox a note is about: nothing beside that mailbox"),
 ];
 
 /// What names a part of a mailbox beside its file.
@@ -230,6 +237,7 @@ const MAKING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store_convert.rs", 7, "beside the file standing gives; content and the note, read"),
     ("crates/engine/src/store_pack.rs", 6, "in the folder it is given by a save"),
     ("crates/engine/src/store_stream.rs", 5, "in the folder of kept_at, or of the file being opened"),
+    ("crates/engine/src/store_own.rs", 2, "the folder of those notes, and the mark of the first start, in MailCraft's own settings"),
     ("crates/engine/src/words.rs", 3, "the word index, where keeps_words says yes"),
     ("crates/mobile/src/keep.rs", 2, "the app's own folder, given by the phone's system"),
     ("crates/net/src/update_download.rs", 2, "the download"),

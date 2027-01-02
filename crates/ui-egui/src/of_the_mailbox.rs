@@ -303,6 +303,7 @@ impl MailApp {
         };
         let MailApp {
             // Forgotten below.
+            send_yes,
             passwords,
             outgoing_passwords,
             older_passwords,
@@ -568,6 +569,20 @@ impl MailApp {
             opened_waiting: _,
             shown_zone: _,
             hit: _,
+            // About a question on the screen, and an agent's doing in this run: a mark that stays has the owner
+            // asked once more, at most.
+            logic_began: _,
+            secret_at: _,
+            agents_input: _,
+            question_by_hand: _,
+            question_seen: _,
+            brought: _,
+            send_clicked: _,
+            send_answer: _,
+            tray_asks: _,
+            said_no: _,
+            unlisted_drawn: _,
+            fetch_agents: _,
             sync_panel: _,
             by_hand: _,
             sender_images: _,
@@ -578,6 +593,8 @@ impl MailApp {
             reading_ahead: _,
             swapping: _,
         } = self;
+        // (A yes to sending one message: asked for again.)
+        *send_yes = None;
         // Kept for an account: each says what a changed sign-in does to it; with an account that is gone
         // it always goes.
         passwords.retain(|id, _| !gone(id, Forgotten));

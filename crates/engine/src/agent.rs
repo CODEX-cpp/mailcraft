@@ -2393,14 +2393,16 @@ pub fn needs_ids(id: &str) -> String {
 }
 
 /// The gate: `allow` is what the owner allowed in advance.
+///
+/// Numbers are read as the commands read them: the verdict on `12.0` is the one on `12`.
 pub fn check(s: &Session, id: &str, params: &Value, allow: &[Class]) -> Verdict {
-    verdict(s, id, params, allow, None)
+    verdict(s, id, &p::plain_numbers(params.clone()), allow, None)
 }
 
 /// The gate again once the owner has said yes to `yes` in the window: it runs when that is still
 /// all it asks for (what it would do may have changed while the question was up).
 pub fn answered(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Class) -> Verdict {
-    verdict(s, id, params, allow, Some(yes))
+    verdict(s, id, &p::plain_numbers(params.clone()), allow, Some(yes))
 }
 
 /// What a call classed `class` needs besides it, which the question about `class` names and a yes

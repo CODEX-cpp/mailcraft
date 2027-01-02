@@ -649,6 +649,8 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     }
                     if let Some((msg, at)) = &app.status_msg
                         && crate::now_ms() - at < STATUS_MSG_MS
+                        // (It may name a file or a server, which `ui.inspect` doesn't give an agent either.)
+                        && !app.agents_picture_waits()
                     {
                         let shown = st_most(ui, msg, t.accent_text, full_w * STATUS_MSG_SHARE);
                         app.hit.add("statusMessage", 0, shown.rect);

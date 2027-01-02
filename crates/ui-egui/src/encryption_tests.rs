@@ -106,6 +106,34 @@ fn send_unencrypted_is_refused_when_the_recipients_changed_while_asked() {
     }
 }
 
+/// Nor is it for other words, another subject or another attachment than the message had when it was
+/// asked: the stop comes up anew, and is for the message as it is then.
+#[test]
+fn send_unencrypted_asks_anew_when_the_message_changed_while_asked() {
+    for (command, params) in [
+        ("compose.set", json!({"body": "Other words"})),
+        ("compose.set", json!({"subject": "Rota, changed"})),
+        ("compose.attach", json!({"name": "plan.txt", "data": "AAAA"})),
+    ] {
+        let mut app = app();
+        let stop = crate::encryption::before_send(&app).unwrap();
+        app.session.run(command, &params).unwrap();
+        stop.send_unencrypted(&mut app);
+        assert!(app.session.compose.as_ref().is_some_and(|c| c.encrypt == Some(true)), "{params}");
+        assert!(app.session.mailbox.messages.values().all(|m| m.draft), "{params}: nothing was queued");
+        let Some(Dialog::EncryptStop(stop)) = app.dialog.take() else { panic!("{params}: not asked anew") };
+        assert!(app.question_by_hand.is_none(), "{params}: to be read first");
+        stop.send_unencrypted(&mut app);
+        assert!(app.session.compose.is_none(), "{params}: and that is for it");
+    }
+    // Saving it to Drafts is no change to it.
+    let mut app = app();
+    let stop = crate::encryption::before_send(&app).unwrap();
+    app.session.run("compose.saveDraft", &json!({})).unwrap();
+    stop.send_unencrypted(&mut app);
+    assert!(app.session.compose.is_none());
+}
+
 #[test]
 fn the_ribbons_encrypt_is_not_turned_off_by_input_the_control_channel_injected() {
     let mut app = app();
@@ -319,7 +347,7 @@ fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
     let compose = app.session.compose_id().unwrap();
     let candidates: Vec<Candidate> = (0..14).map(|i| Candidate { fingerprint: format!("{i:040X}"), seen: NOW, from_file: false }).collect();
     let conflicts = (0..13).map(|i| KeyConflict { address: format!("r{i}@lumen.example"), candidates: candidates.clone() }).collect();
-    let shown = (0, String::new(), String::new(), String::new(), String::new());
+    let shown = Box::new(app.session.compose.clone().unwrap());
     app.dialog = Some(Dialog::EncryptStop(Box::new(crate::encryption::Stop {
         addresses: Vec::new(),
         conflicts,

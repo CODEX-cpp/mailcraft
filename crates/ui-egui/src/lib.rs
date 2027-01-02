@@ -54,6 +54,8 @@ mod account_setup;
 pub mod address_book;
 mod advanced_search;
 #[cfg(test)]
+mod agent_answers_tests;
+#[cfg(test)]
 mod agent_calendar_server_tests;
 pub mod agent_gate;
 #[cfg(test)]
@@ -61,11 +63,23 @@ mod agent_gate_binding_tests;
 #[cfg(test)]
 mod agent_gate_tests;
 #[cfg(test)]
+mod agent_held_tests;
+#[cfg(test)]
 mod agent_leaves_tests;
 #[cfg(test)]
 mod agent_names_tests;
+mod agent_pages;
+#[cfg(test)]
+mod agent_pages_tests;
 #[cfg(test)]
 mod agent_params_tests;
+#[cfg(test)]
+mod agent_questions_tests;
+#[cfg(test)]
+mod agent_send_tests;
+mod agent_settings;
+#[cfg(test)]
+mod agent_settings_tests;
 pub(crate) mod agent_takes;
 #[cfg(test)]
 mod agent_takes_tests;
@@ -79,6 +93,8 @@ mod attachment_menu_tests;
 mod attachment_open;
 #[cfg(test)]
 mod attachment_preview_rtl_tests;
+#[cfg(test)]
+mod control_trail_tests;
 #[cfg(test)]
 mod keep_pictures_tests;
 #[cfg(test)]
@@ -434,6 +450,8 @@ mod security_import_scope_tests;
 mod security_tests;
 mod send_later;
 mod send_receive;
+#[cfg(test)]
+mod send_routes_tests;
 mod send_warnings;
 #[cfg(test)]
 mod send_warnings_tests;
@@ -2925,6 +2943,30 @@ pub struct MailApp {
     applied_language: Option<i18n::Lang>,
     fonts_frames: u32,
     pub frame_ms: f64,
+    /// When the last run of the logic began ([`now_ms`]).
+    pub(crate) logic_began: f64,
+    /// When the window last had a field for a secret ([`agent_gate::begin`]).
+    pub(crate) secret_at: f64,
+    /// An agent's input is in [`Self::synthetic`].
+    pub(crate) agents_input: bool,
+    /// The opening of a dialog ([`windows::Windows::dialog_gen`]) that the owner's own hand brought up.
+    pub(crate) question_by_hand: Option<u64>,
+    /// How long a question of the window's own has been on the screen, and which opening it was.
+    pub(crate) question_seen: (u64, agent_gate::OnScreen),
+    /// The question of the window's own that an agent brought up.
+    pub(crate) brought: agent_gate::Brought,
+    /// The owner's mouse pressed Send for the command that runs next ([`agent_gate::send_pressed`]).
+    pub(crate) send_clicked: bool,
+    /// The command that runs next is the owner's yes to a question.
+    pub(crate) send_answer: bool,
+    /// The message an agent wrote or changed that the owner said yes to sending, as it was asked about.
+    pub(crate) send_yes: Option<Box<mailcraft_engine::Compose>>,
+    /// The first close to the tray is being explained ([`close_to_tray`]).
+    pub(crate) tray_asks: bool,
+    /// What the owner said no to an agent about, by kind.
+    pub(crate) said_no: agent_gate::SaidNo,
+    /// The last frame that had a page on it an agent is given no picture of ([`agent_pages`]).
+    pub(crate) unlisted_drawn: Option<u64>,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
     sent_title: String,
     pub quit_requested: bool,
@@ -2992,6 +3034,8 @@ pub struct MailApp {
     /// The command waiting for its message to download was asked while [`Self::driven`]: it runs
     /// driven too, so what it opens is the control channel's ([`graph_fetch`], #2767).
     fetch_driven: bool,
+    /// An agent's input asked for it. (Its commands don't wait: they are refused.)
+    fetch_agents: bool,
     /// The account whose Inbox pass is under way.
     inbox_run: Option<Id>,
     /// The Inbox checked by itself every minute, between rounds (#276, [`inbox_pass`]).
@@ -3344,6 +3388,18 @@ impl MailApp {
             applied_language: None,
             fonts_frames: 0,
             frame_ms: 0.0,
+            logic_began: now_ms(),
+            unlisted_drawn: None,
+            secret_at: f64::NEG_INFINITY,
+            agents_input: false,
+            question_by_hand: None,
+            question_seen: Default::default(),
+            brought: Default::default(),
+            send_clicked: false,
+            send_answer: false,
+            send_yes: None,
+            tray_asks: false,
+            said_no: Default::default(),
             sent_title: String::new(),
             shown_zone: None,
             quit_requested: false,
@@ -3367,6 +3423,7 @@ impl MailApp {
             headless_shots: false,
             driven: false,
             fetch_driven: false,
+            fetch_agents: false,
             inbox_run: None,
             inbox_check: Default::default(),
             folder_look: Default::default(),
@@ -3670,6 +3727,11 @@ impl MailApp {
             self.replace_dialog(None);
             return true;
         };
+        // (Whatever command of an agent's brings it up.)
+        if let Some(why) = agent_gate::dialog_refused(self, &next) {
+            self.brought.refused = Some(why);
+            return false;
+        }
         let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
         let owner = windows::dialog_owner(self);
         let by_owner = here.is_some() || self.by_hand && matches!(owner, Some(windows::DialogOwner::Module(_)));
@@ -3689,6 +3751,9 @@ impl MailApp {
     /// [`MailApp::set_dialog`] for a command that waits for the dialog's answer: what it answers
     /// meanwhile, or that the dialog was refused.
     pub(crate) fn ask_in(&mut self, dialog: Option<dialogs::Dialog>, pending: &str) -> Result<Value, String> {
+        if let Some(why) = dialog.as_ref().and_then(|dialog| agent_gate::dialog_refused(self, dialog)) {
+            return Err(why);
+        }
         if self.set_dialog(dialog) { Ok(json!({"pending": pending})) } else { Err(tl!(DIALOG_OPEN).to_string()) }
     }
 
@@ -3703,6 +3768,8 @@ impl MailApp {
 
     fn replace_dialog(&mut self, next: Option<dialogs::Dialog>) {
         self.windows.dialog_gen = self.windows.dialog_gen.wrapping_add(1);
+        self.question_by_hand =
+            ((self.by_hand || module_window::here() != 0) && !self.driven && !self.control_recent()).then_some(self.windows.dialog_gen);
         self.windows.dialog_for = None;
         self.let_go_of_pin_question();
         self.dialog = next;
@@ -3762,12 +3829,17 @@ impl MailApp {
         let params = printing::with_labels(id, params);
         // A message being written isn't let go of without a word (#442).
         if dialogs::leaves_message(self, id, &params) {
-            return self.ask_in(Some(dialogs::leaving(id, params)), "discardDraft");
+            return self.ask_in(Some(dialogs::leaving(self, id, params)), "discardDraft");
         }
         // Input the control channel injected never turns Encrypt off for the owner (#30 part 7); a
         // command it runs directly is refused the same in `control`.
         if let Some(refused) = encryption::refused_when_driven(self, id, &params) {
             return Err(refused);
+        }
+        // What an agent wrote or changed is mailed by a click on its Send, or by a yes of its own; and nothing
+        // is by an agent's input alone.
+        if let Some(ask) = agent_gate::send_question(self, id, &params) {
+            return ask;
         }
         // Send with Encrypt on and a recipient with no Public key stops, naming them: Send
         // unencrypted, Remove or Cancel (#30 R18). The owner's press only; the engine refuses it for
@@ -4513,6 +4585,9 @@ impl MailApp {
                 }
                 match dialogs::open_dialog(self, name, ids.as_ref().unwrap_or(p)) {
                     Some(d) => {
+                        if let Some(why) = agent_gate::dialog_refused(self, &d) {
+                            return Some(Err(why));
+                        }
                         if !self.set_dialog(Some(d)) {
                             return Some(Err(tl!(DIALOG_OPEN).to_string()));
                         }
@@ -7795,6 +7870,8 @@ impl MailApp {
     /// Per-frame logic before layout: control requests, screenshots, background results, file
     /// drops, saving.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        self.logic_began = now_ms();
+        agent_gate::begin(self, now_ms());
         self.track_choice();
         swipe::observe_cancelled(ctx);
         attachment_preview::poll(self, ctx);
@@ -7928,6 +8005,7 @@ impl MailApp {
         agent_gate::tick(self, ctx);
         // What is kept to show things again quickly goes once the window has been out of sight a while.
         out_of_sight::tick(self, ctx);
+        agent_gate::out_of_sight(self, ctx);
         // A window given back by the system while the main window is minimized.
         windows::wake(self, ctx);
         control::trail(self, ctx);
@@ -8174,45 +8252,52 @@ impl MailApp {
     /// It is saved as the owner's Save Draft is, which leaves what is written in it as it was: a
     /// message an agent is writing doesn't become the owner's by being saved (#577).
     pub(crate) fn draft_autosave_tick(&mut self, ctx: &egui::Context) {
+        // While the owner is asked whether to save a message (Unsaved Message, a window's own
+        // question, an agent's question), nothing is saved behind the answer: once it is given,
+        // a save that is due comes at once. (An agent's goes by itself, and comes after such a save:
+        // [`agent_gate`].)
+        let asked = matches!(self.dialog, Some(dialogs::Dialog::DiscardDraft { .. })) || self.windows.asks() || !self.asking.is_empty();
+        if !asked && let Some(left) = self.save_due_drafts() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(left));
+        }
+    }
+
+    /// Save those messages when five minutes have gone by, and those that waited for a look at their keys; in how
+    /// many seconds to come back.
+    pub(crate) fn save_due_drafts(&mut self) -> Option<u64> {
         const EVERY_SECS: i64 = 5 * 60;
         let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty || c.begun.is_some()).map(|c| c.id).collect();
         if due.is_empty() {
             // The five minutes start again with the next change.
             self.draft_saved_at = None;
             self.drafts_waiting.clear();
-            return;
+            return None;
         }
         let now = self.session.now();
-        let since = *self.draft_saved_at.get_or_insert(now);
-        let waited = now.saturating_sub(since);
-        // While the owner is asked whether to save a message (Unsaved Message, a window's own
-        // question, an agent's question), nothing is saved behind the answer: once it is given,
-        // a save that is due comes at once.
-        let asked = matches!(self.dialog, Some(dialogs::Dialog::DiscardDraft { .. })) || self.windows.asks() || !self.asking.is_empty();
+        let waited = now.saturating_sub(*self.draft_saved_at.get_or_insert(now));
         let now_due = !(0..EVERY_SECS).contains(&waited);
-        if (now_due || !self.drafts_waiting.is_empty()) && !asked {
-            let waiting = std::mem::take(&mut self.drafts_waiting);
-            if now_due {
-                self.draft_saved_at = Some(now);
-            }
-            for compose in due.into_iter().filter(|c| now_due || waiting.contains(c)) {
-                // (Not five minutes later: what is written would be in memory alone for as long. A look that
-                // ends draws the window; for one that is given up on it is drawn every ten seconds.)
-                if mailcraft_engine::cmd::encrypting::save_waits(&self.session, compose) {
-                    self.drafts_waiting.push(compose);
-                    ctx.request_repaint_after(std::time::Duration::from_secs(10));
-                    continue;
-                }
-                // (No command: no agent or script can save one in the background, #286. One that
-                // was no draft before leaves Drafts again with Don't Save.)
-                if let Err(e) = self.session.save_in_background(compose) {
-                    log::info!("a message being written couldn't be saved to Drafts by itself: {e}");
-                }
-            }
-        } else if !asked {
-            let left = u64::try_from(EVERY_SECS.saturating_sub(waited)).unwrap_or(1).max(1);
-            ctx.request_repaint_after(std::time::Duration::from_secs(left));
+        let left = Some(u64::try_from(EVERY_SECS.saturating_sub(waited)).unwrap_or(1).max(1)).filter(|_| !now_due);
+        if !now_due && self.drafts_waiting.is_empty() {
+            return left;
         }
+        let waiting = std::mem::take(&mut self.drafts_waiting);
+        if now_due {
+            self.draft_saved_at = Some(now);
+        }
+        for compose in due.into_iter().filter(|c| now_due || waiting.contains(c)) {
+            // (Not five minutes later: what is written would be in memory alone for as long. A look that
+            // ends draws the window; for one that is given up on it is drawn every ten seconds.)
+            if mailcraft_engine::cmd::encrypting::save_waits(&self.session, compose) {
+                self.drafts_waiting.push(compose);
+                continue;
+            }
+            // (No command: no agent or script can save one in the background, #286. One that
+            // was no draft before leaves Drafts again with Don't Save.)
+            if let Err(e) = self.session.save_in_background(compose) {
+                log::info!("a message being written couldn't be saved to Drafts by itself: {e}");
+            }
+        }
+        if self.drafts_waiting.is_empty() { left } else { Some(10) }
     }
 
     fn autosave_tick(&mut self, ctx: &egui::Context) {
@@ -8508,11 +8593,18 @@ impl MailApp {
         secret_field::Watch { captured, driven: self.driven }
     }
 
+    /// Whether an agent's picture of the window is waiting to be taken.
+    pub(crate) fn agents_picture_waits(&self) -> bool {
+        self.pending_shots.iter().any(|p| p.5.is_some())
+    }
+
     /// Inject synthetic input events from the control channel (one pointer event per frame), and
     /// the Edit menu's input while the main window has the keyboard.
     pub fn raw_input_hook(&mut self, raw: &mut egui::RawInput) {
         let main_has_keyboard = raw.viewport().focused != Some(false);
         raw.events.extend(self.edit_keys_for_main(main_has_keyboard));
+        let owners = owners_press(&raw.events);
+        agent_gate::drop_input(self, owners);
         self.driven = !self.synthetic.is_empty();
         if self.synthetic.is_empty() {
             return;
@@ -8596,6 +8688,7 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
+        agent_pages::note(self, &ctx);
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
@@ -8641,6 +8734,8 @@ impl MailApp {
         text_menu::carry_out(self, &ctx);
         // Over everything: what an agent wants that needs the owner.
         agent_gate::show(self, &ctx);
+        // (Again: what this frame drew may have been opened, or closed, by what was pressed in it.)
+        agent_pages::note(self, &ctx);
         // While messages are dragged: the pointer for what is under it (#430).
         drag_pointer::apply(&ctx);
         self.by_hand = false;
@@ -8693,7 +8788,7 @@ impl MailApp {
         // Every message being written goes to Drafts, unasked (#286); one that can't be is asked
         // about, as before.
         if !windows::compose_window::save_all_for_quit(self) && dialogs::unsaved_closed_by(self, "file.new", &json!({})) > 0 {
-            self.set_dialog(Some(dialogs::leaving("quit", json!({}))));
+            self.set_dialog(Some(dialogs::leaving(self, "quit", json!({}))));
             return false;
         }
         // An appointment window with unsaved changes asks about them first.
@@ -8858,7 +8953,7 @@ impl MailApp {
     fn issue_screenshots(&mut self, ctx: &egui::Context) {
         let now = now_ms();
         let sink = self.shot_images.clone();
-        let drawn = self.decrypted_drawn;
+        let (drawn, unlisted) = (self.decrypted_drawn, self.unlisted_drawn);
         let agents: Vec<(u64, u64)> = self.pending_shots.iter().filter_map(|p| p.5.map(|asked| (p.0, asked))).collect();
         let mut refused = Vec::new();
         self.queued_shots.retain_mut(|(token, at, frames)| {
@@ -8866,8 +8961,9 @@ impl MailApp {
             if now >= *at && *frames >= 3 {
                 let token = *token;
                 // An agent's picture is not taken of a frame that showed what an Encrypted message
-                // opened to, however the message came to be on screen after it was asked for.
-                if agents.iter().any(|(t, asked)| *t == token && drawn.is_some_and(|d| d >= *asked)) {
+                // opened to, or a page it is given no picture of, however that came to be on
+                // screen after it was asked for.
+                if agents.iter().any(|(t, asked)| *t == token && drawn.max(unlisted).is_some_and(|d| d >= *asked)) {
                     refused.push(token);
                     return false;
                 }
@@ -8891,10 +8987,15 @@ impl MailApp {
     }
 
     /// An agent's screenshot is answered with a refusal: what an Encrypted message opened to was on
-    /// screen, in the reading pane, a row of the list or a reply's line.
+    /// screen, in the reading pane, a row of the list or a reply's line; or a page that isn't one
+    /// of those it is given a picture of ([`agent_pages`]).
     fn refuse_shot(&mut self, token: u64) {
         if let Some(i) = self.pending_shots.iter().position(|(t, ..)| *t == token) {
-            let (_, _, _, reply, ..) = self.pending_shots.remove(i);
+            let (_, _, _, reply, _, asked) = self.pending_shots.remove(i);
+            if !asked.is_some_and(|asked| self.decrypted_drawn.is_some_and(|d| d >= asked)) {
+                let _ = reply.send(json!({"ok": false, "error": agent_pages::NO_PICTURE}));
+                return;
+            }
             let _ = reply.send(json!({"ok": false, "error": "something an Encrypted message opened to was in the window while the screenshot was waiting: that isn't shown to agents, so there is no screenshot"}));
         }
     }
@@ -8905,9 +9006,9 @@ impl MailApp {
         }
         let events: Vec<_> = std::mem::take(&mut *self.shot_images.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
         for (token, image) in events {
-            // (The picture was taken after the frame; plaintext drawn since it was asked for counts.)
+            // (The picture was taken after the frame; what was drawn since it was asked for counts.)
             let asked = self.pending_shots.iter().find(|p| p.0 == token).and_then(|p| p.5);
-            if asked.is_some_and(|asked| self.decrypted_drawn.is_some_and(|d| d >= asked)) {
+            if asked.is_some_and(|asked| self.decrypted_drawn.max(self.unlisted_drawn).is_some_and(|d| d >= asked)) {
                 self.refuse_shot(token);
                 continue;
             }
@@ -8979,7 +9080,11 @@ pub fn fetched_again_notices(unreadable: usize, hollow: usize) -> Vec<String> {
 /// The window's input this frame came from the owner's hand: a press or a release of the pointer,
 /// or a key going down (#152). Moving the pointer about isn't doing anything.
 fn owner_input(ctx: &egui::Context) -> bool {
-    ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::PointerButton { .. } | egui::Event::Key { pressed: true, .. })))
+    ctx.input(|i| owners_press(&i.events))
+}
+
+fn owners_press(events: &[egui::Event]) -> bool {
+    events.iter().any(|e| matches!(e, egui::Event::PointerButton { .. } | egui::Event::Key { pressed: true, .. }))
 }
 
 /// Whether a command's refusal of what the owner just did is said in a message box (#152). The

@@ -25,6 +25,7 @@ use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
 use crate::MailApp;
+use crate::agent_gate::{Item, Press, send_pressed};
 use crate::forms::kit::{self, Pass};
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::primary_button;
@@ -296,6 +297,7 @@ impl ProposeTime {
         }
         kit::error(ui, &self.error);
         let ready = able && span.is_some();
+        let about = Item::Event(self.event.unwrap_or(0));
         let (mut close, mut picked) = (false, None);
         crate::dialogs::button_row(ui, |ui| {
             let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
@@ -303,18 +305,21 @@ impl ProposeTime {
             close = cancel.clicked();
             let decline = ui.add_enabled(ready, egui::Button::new(tl!("Decline and Propose")).min_size(vec2(72.0, 26.0)));
             app.hit.add("proposeDecline", 0, decline.rect);
-            if decline.clicked() {
-                picked = Some("decline");
+            let press = send_pressed(app, "decline", about, &decline);
+            if press != Press::No {
+                picked = Some(("decline", press));
             }
             let tentative = primary_button(ui, tl!("Tentative and Propose"), ready);
             app.hit.add("proposeTentative", 0, tentative.rect);
-            if tentative.clicked() {
-                picked = Some("tentative");
+            let press = send_pressed(app, "tentative", about, &tentative);
+            if press != Press::No {
+                picked = Some(("tentative", press));
             }
         });
         // The owner pressed one of the two: that is the yes the mail goes on.
-        if let Some(params) = picked.and_then(|response| self.command(response)) {
-            match app.execute("calendar.propose", params) {
+        if let Some((params, press)) = picked.and_then(|(response, press)| Some((self.command(response)?, press))) {
+            match crate::agent_gate::send(app, press, "calendar.propose", params) {
+                Ok(_) if press == Press::Asks => close = true,
                 Ok(_) => {
                     app.status(crate::i18n::fmt(tl!("Another time was proposed to {name}"), &[("name", &self.organizer)]));
                     close = true;
@@ -519,18 +524,19 @@ impl ForwardMeeting {
         ui.add(egui::Label::new(egui::RichText::new(how).color(t.text_dim)).wrap());
         kit::error(ui, &self.error);
         let ready = !good.is_empty() && bad.is_empty();
-        let (mut close, mut send) = (false, false);
+        let (mut close, mut send) = (false, Press::No);
         crate::dialogs::button_row(ui, |ui| {
             let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
             app.hit.add("dialogCancel", 0, cancel.rect);
             close = cancel.clicked();
             let button = primary_button(ui, tl!("Send"), ready);
             app.hit.add("forwardSend", 0, button.rect);
-            send = button.clicked();
+            send = send_pressed(app, "forward", Item::Event(self.event), &button);
         });
         // The owner pressed Send: that is the yes the mail goes on.
-        if send && ready {
-            match app.execute("calendar.forward", self.command()) {
+        if send != Press::No && ready {
+            match crate::agent_gate::send(app, send, "calendar.forward", self.command()) {
+                Ok(_) if send == Press::Asks => close = true,
                 Ok(answer) => {
                     let n = answer.get("to").and_then(Value::as_u64).unwrap_or(0);
                     app.status(tln!(n, "Forwarded to {n} person", "Forwarded to {n} people"));
@@ -666,6 +672,20 @@ pub(crate) fn accept_proposal(app: &mut MailApp, event: Id, occurrence: Option<&
 }
 
 impl MeetingDialog {
+    /// The commands its buttons run ([`crate::dialogs::Dialog::runs`]).
+    pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+        let id = match self {
+            MeetingDialog::Propose(_) => "calendar.propose",
+            MeetingDialog::Forward(_) => "calendar.forward",
+            MeetingDialog::Proposals(_) => "ui.openWindow",
+            MeetingDialog::Share(d) if d.inserts() => "insert.calendar",
+            MeetingDialog::Share(_) => "calendar.email",
+            MeetingDialog::Tracking(_) => return Vec::new(),
+            MeetingDialog::Search(_) => "calendar.select",
+        };
+        vec![(id, json!({}))]
+    }
+
     /// The dialog `name` (`proposeTime`, `forwardMeeting`, `proposals`, `emailCalendar`,
     /// `insertCalendar`, `tracking`, `searchCalendar`), set up from the app's
     /// state and `params`; `None` for another name, or when there is nothing to open it on.

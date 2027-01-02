@@ -305,14 +305,16 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
 /// Most entries of [`MailApp::input_trail`].
 const TRAIL: usize = 60;
 
-/// Note this frame's input in the trail, by kind: no text, no positions.
+/// Note this frame's input in the trail, by kind: no text, no positions, no names of keys that type
+/// ([`trail_key_name`]).
 pub(crate) fn trail(app: &mut MailApp, ctx: &egui::Context) {
     use egui::{Event, ImeEvent};
     for e in ctx.input(|i| i.raw.events.clone()) {
         let entry = match e {
             Event::Text(t) => format!("text {}", t.chars().count()),
             Event::Key { key, pressed, modifiers, .. } => {
-                format!("key {} {}{}", key.name(), if pressed { "down" } else { "up" }, if modifiers.any() { " +mods" } else { "" })
+                let name = trail_key_name(key).map(|n| format!("{n} ")).unwrap_or_default();
+                format!("key {name}{}{}", if pressed { "down" } else { "up" }, if modifiers.any() { " +mods" } else { "" })
             }
             Event::PointerButton { pressed, .. } => format!("button {}", if pressed { "down" } else { "up" }),
             Event::WindowFocused(f) => format!("windowFocused {f}"),
@@ -325,6 +327,40 @@ pub(crate) fn trail(app: &mut MailApp, ctx: &egui::Context) {
         app.input_trail.push_back(format!("{} {entry}", ctx.cumulative_pass_nr()));
         while app.input_trail.len() > TRAIL {
             app.input_trail.pop_front();
+        }
+    }
+}
+
+/// The name the trail gives a key: only one that types nothing (moving, Enter, Escape, Tab,
+/// Backspace, the function keys). A key that types a character, letters, digits, punctuation and
+/// Space, is kept without its name, whatever has the keyboard: what the owner types is nobody's to
+/// read back, also not a script's of theirs. (An agent isn't given the trail at all:
+/// [`crate::agent_settings`].)
+pub(crate) fn trail_key_name(key: egui::Key) -> Option<&'static str> {
+    use egui::Key as K;
+    match key {
+        K::ArrowDown
+        | K::ArrowLeft
+        | K::ArrowRight
+        | K::ArrowUp
+        | K::Escape
+        | K::Tab
+        | K::Backspace
+        | K::Enter
+        | K::Insert
+        | K::Delete
+        | K::Home
+        | K::End
+        | K::PageUp
+        | K::PageDown
+        | K::Copy
+        | K::Cut
+        | K::Paste
+        | K::BrowserBack => Some(key.name()),
+        _ => {
+            let name = key.name();
+            let function = name.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            function.then_some(name)
         }
     }
 }
@@ -443,6 +479,11 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
             Ok(v) => ok(v),
             Err(e) => err(e),
         },
+        // (An agent is given the fields listed for it, and none that was added since.)
+        "ui.inspect" if req.agent.is_some() => {
+            let pictured = !crate::agent_pages::unlisted(app) && !crate::agent_pages::just_drawn(app);
+            ok(crate::agent_settings::inspected(inspect(app, ctx), pictured))
+        }
         "ui.inspect" => ok(inspect(app, ctx)),
         // The families installed on this computer, which `format.font` writes text in (#1493).
         // Read-only: it starts the look if it hasn't been made, and says so while it is being.
@@ -452,9 +493,13 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
         }
         // Whether the mailbox is open (while it opens, this alone is answered: `opening`), and
         // the one being read in the background, if any.
+        "app.status" if req.agent.is_some() => {
+            ok(crate::agent_settings::status(json!({"mailbox": "open", "opening": crate::opening::ahead_inspect(app)})))
+        }
         "app.status" => ok(json!({"mailbox": "open", "opening": crate::opening::ahead_inspect(app)})),
         "ui.parity" => ok(mailcraft_engine::catalog::parity(&app.session.registry)),
         // The desktop alerts the window showed (read only: nothing can ask for one).
+        "ui.alerts" if req.agent.is_some() => ok(crate::agent_settings::alerts(crate::alerts::inspect(app, p))),
         "ui.alerts" => ok(crate::alerts::inspect(app, p)),
         "ui.click" => {
             // By coordinates, or by what to click (`{"kind": "message", "id": 12}`).

@@ -77,8 +77,8 @@ attachment opener refuses or asks about first: programs and scripts, web pages (
 or separated by commas, lets the agent do that class without asking. There is no way to allow
 everything at once. Headless, it is the only way to let an agent do the owner's things; bridged,
 it skips the question for that class. `input` (raw clicks and keys in the window, with which an
-agent could press anything, Send too) is never asked about: without `--allow input`, `click` and
-`key` are refused.
+agent can press most things, but gives no answer to a question, and what it presses mails nothing: each Send
+it presses asks the owner) is never asked about: without `--allow input`, `click` and `key` are refused.
 
 **What the owner is changing.** An agent never takes the window off what the owner is writing or
 changing without the owner's yes in the window, every time: no `--allow` skips this question
@@ -226,8 +226,44 @@ attachment (report.pdf)." with Send and Don't Send (or Delete, Allow), Don't bei
 (Enter and Escape say no). The command runs only on the owner's yes; no answer in 50 seconds is a
 no (a message to be sent is then in Drafts), and the agent is told so, though the window is
 minimized (the question is shown when it is brought back, and the taskbar asks for the owner's
-attention while it waits). While the question is up, no click or key from the control channel
-reaches the window.
+attention while it waits). While the question is up, the agent only reads (mail, the
+calendar, people, tasks, what the window shows); everything else, a second question too, is refused, and
+it is told to try again later. Its buttons work once that question has been on the screen
+for half a second, over everything else in its window, with the buttons in one place, in a window
+that is in front; each question has its own wait, which starts again when one of these stops being
+so. In a small window the question scrolls, and a yes waits until its end has been shown.
+
+**After a no**, or no answer. The owner isn't asked about the same kind of thing (the classes above) again for half a
+minute, and for twice as long after each further no, an hour at most: the agent is told so at once. To
+let an agent do that kind of thing without a question, start the bridge with `--allow`.
+
+**A password being typed, a question of the window's own.** While the window asks the owner something
+itself (what goes with a mailbox file, a delete for good, a message or an appointment closed with
+changes that aren't saved, the switch to Microsoft Graph, a send that can't be encrypted for everybody),
+while a window has a field for a password, a passphrase, a PIN, a recovery key or a private address, and
+for three seconds after such a field, an agent only reads, as while its own question is up, whatever it
+was allowed. `ui.dialog` opens no such question for an agent, and by default only the
+dialogs that change nothing: `about`, `contributors`, `testers`, `folderProperties`, `wordCount`, `viewSource`,
+`tracking`, and the panels `syncProgress` and `syncProblems`. The refusal of any other names the command to call
+instead. One that does what needs `--allow` opens when the agent was allowed everything that can be done in it,
+except over a message the owner has written in. `commands`, which runs any command, never opens. One that an agent
+brought up another way goes by itself as a no after 50 seconds without an answer; the rest, and a field
+for a secret, stay until the owner closes them.
+
+**What an agent wrote.** When the owner sends a message that an agent started or changed, or a meeting an agent
+filled in whose invitations a server mails, and does so with the keyboard, MailCraft asks first. Of a message it
+names whom it goes to and its subject, also after the message was saved, sent and taken back, or closed and
+opened again. The owner's click on Send sends it, once it has been in front for half a second since it came up
+and since the agent's last change to it.
+
+**What `ui_inspect` says of the owner's settings.** Only those that a command safe for agents sets
+or shows (the theme, the ribbon, the list's layout and the like). The rest are left out, and are
+read, where they can be, with their own command, which asks the owner.
+
+**What `screenshot` shows.** Mail, the calendar, people and tasks, and the dialogs about them. The
+status bar's message is left out. File, rules, accounts, other dialogs, a question and an open menu or
+list are not shown to an agent: the screenshot is refused, also when such a page was there while the picture was waiting. Go back to Mail, or wait
+until the owner has closed it.
 
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it

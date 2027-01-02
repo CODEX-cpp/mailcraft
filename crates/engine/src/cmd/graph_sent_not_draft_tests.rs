@@ -688,3 +688,23 @@ fn the_servers_copy_of_a_plain_draft_changed_twice_is_plain_too() {
         assert_eq!(mb.message(here).unwrap().draft_plain, plain);
     }
 }
+
+/// A draft an agent wrote and the server changed since: both that are kept are an agent's.
+#[test]
+fn both_drafts_of_a_conflict_are_an_agents() {
+    let (mut mb, account) = mailbox();
+    let mut index = ServerIndex::default();
+    take_page(&mut mb, &mut index, account, &page("FD", "AAkD1", Some(true)), &mut Down::default());
+    let here = only_in(&mb, account, "FD").id;
+    {
+        let m = mb.message_mut(here).unwrap();
+        m.agent_started = true;
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() });
+    }
+    let mut there = page("FD", "AAkD1", Some(true));
+    there.messages[0].server.change_key = "CK2".into();
+    take_page(&mut mb, &mut index, account, &there, &mut Down::default());
+    let folder = mb.folder_by_server(account, "FD").unwrap();
+    let marks: Vec<bool> = mb.messages_in(folder).map(|m| m.draft && m.agent_started).collect();
+    assert_eq!(marks, [true, true]);
+}
