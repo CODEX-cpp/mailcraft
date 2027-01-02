@@ -61,15 +61,26 @@ fn the_places_of_connections_with_the_key_are_counted_and_given_back() {
     assert!(next().1, "the place that was given back");
 }
 
-/// The deadline covers writing too: a client that never reads its answer doesn't hold the thread.
+/// The deadline covers writing too: a client that never reads its answers doesn't hold the thread.
+/// (Answers until one is refused: Windows takes the first whole, however long it is, and the next ones
+/// only once that was read.)
 #[test]
 fn an_answer_nobody_reads_is_given_up() {
+    let within = Duration::from_millis(300);
     let (tx, rx) = channel();
-    let port = port(Duration::from_millis(300), move |conn| {
-        let _ = tx.send(conn.say(&Value::String("x".repeat(64 << 20))).map_err(|e| e.kind()));
+    let port = port(within, move |conn| {
+        let (began, answer) = (Instant::now(), Value::String("x".repeat(1 << 20)));
+        let refused = loop {
+            if let Err(e) = conn.say(&answer) {
+                break e.kind();
+            }
+        };
+        let _ = tx.send((refused, began.elapsed()));
     });
     let _deaf = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), Err(ErrorKind::TimedOut));
+    let (refused, held) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(refused, ErrorKind::TimedOut);
+    assert!(held < within + Duration::from_secs(2), "{held:?}");
 }
 
 /// After the deadline is taken away the connection is read as long as it takes.
