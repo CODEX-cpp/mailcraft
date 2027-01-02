@@ -110,7 +110,10 @@ fn a_file_whose_name_says_no_kind_is_treated_as_what_it_holds() {
     ] {
         let path = dir.join(name);
         std::fs::write(&path, text).unwrap();
-        for handed in [path.to_string_lossy().into_owned(), format!("file://{}", path.to_string_lossy())] {
+        let plain = path.to_string_lossy().into_owned();
+        // (`file:///tmp/…`, and on Windows `file:///C:/…`.)
+        let url = format!("file:///{}", plain.replace('\\', "/").trim_start_matches('/'));
+        for handed in [plain, url] {
             let mut a = app();
             let held = |a: &MailApp| {
                 let mb = &a.session.mailbox;
