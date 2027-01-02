@@ -1577,7 +1577,9 @@ fn a_number_is_judged_as_the_command_reads_it() {
     let all = rows(&app());
     for (id, text, setup) in all {
         let (mut plain, i) = prepared(setup);
-        let p = params(&text, &i);
+        let made = plain.session.mailbox.folders.iter().find(|f| f.name == MADE).map_or(0, |f| f.id);
+        assert!(made != 0 || !text.contains("$folder"), "{id}: its folder isn't there");
+        let p = params(&text.replace("$folder", &made.to_string()), &i);
         agent(&mut plain, &id, p.clone());
         let (mut a, _) = prepared(setup);
         agent(&mut a, &id, rewritten(&p, &|n| json!(n as f64)));
@@ -1598,8 +1600,10 @@ fn a_number_is_judged_as_the_command_reads_it() {
             }
             let (mut a, _) = prepared(setup);
             let (now, _) = agent(&mut a, &id, other.clone());
-            // (These two then mean the folder in view and this computer's own list, which need no yes.)
-            let elsewhere = matches!(id.as_str(), "file.import" | "category.set")
+            // (These then mean the folder in view, this computer's own list and its own contacts, which need no yes.)
+            let here = |c: &mailcraft_model::Contact| c.origin.account == 0 && c.origin.id.is_empty() && a.session.mailbox.contact_changes.is_empty();
+            let elsewhere = matches!(id.as_str(), "file.import" | "category.set" | "people.new")
+                && (id != "people.new" || a.session.mailbox.contacts.values().filter(|c| c.name() == "Helpdesk").all(|c| here(c)))
                 && a.session.mailbox.messages_in(i.outbox).count() == plain.session.mailbox.messages_in(i.outbox).count()
                 && a.session.mailbox.categories.iter().any(|c| c.name == "Travel") == (id == "category.set");
             if !elsewhere && now.as_ref().is_some_and(|v| v["ok"] == true) {
@@ -1608,6 +1612,24 @@ fn a_number_is_judged_as_the_command_reads_it() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A folder that is null is none at all, to the command and to the gate: a new contact then goes where one goes
+/// that names none, unasked on this computer, asked about where a server keeps it or other people read it.
+#[test]
+fn a_new_contact_for_a_null_folder_is_judged_as_one_that_names_none() {
+    let asked = |setup, params: Value| {
+        let (mut a, _) = prepared(setup);
+        let (now, _) = agent(&mut a, "people.new", params);
+        assert_eq!(now.is_none(), a.asking.len() == 1);
+        a.asking.front().map(|q| (q.class, q.what.clone()))
+    };
+    for (setup, asks) in [(Setup::None, false), (Setup::Served, true)] {
+        let none = asked(setup, json!({"displayName": "Helpdesk"}));
+        assert_eq!(none.is_some(), asks);
+        let null = asked(setup, json!({"displayName": "Helpdesk", "folder": null}));
+        assert_eq!(null.map(|(class, _)| class), none.map(|(class, _)| class));
+    }
 }
 
 /// A message the owner wrote in, named by `12.0`, isn't thrown away with its window unasked.
