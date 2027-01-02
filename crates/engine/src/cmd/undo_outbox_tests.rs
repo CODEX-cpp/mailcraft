@@ -305,3 +305,26 @@ fn a_category_written_another_way_is_written_as_it_was() {
         assert_eq!(s.mailbox.message(id).unwrap().categories, ["Work", "Given since"], "kind {kind}, waits: {waits}");
     }
 }
+
+/// Two categories whose names differ only by a tab against a space, which are two on a server: a step
+/// that took off one of them or both is undone to both, in the Outbox and elsewhere.
+#[test]
+fn two_categories_a_tab_apart_both_come_back() {
+    let both = vec!["Team\tC".to_string(), "Team C".to_string()];
+    for (kind, waits) in (0..3).flat_map(|kind| [(kind, false), (kind, true)]) {
+        for left in [&both[..0], &both[..1], &both[1..]] {
+            let (mut s, _, _, id) = desk(kind, waits);
+            s.mailbox.message_mut(id).unwrap().categories = both.clone();
+            s.run("mail.pin", &json!({"ids": [id]})).unwrap();
+            s.mailbox.message_mut(id).unwrap().categories = left.to_vec();
+            let last = s.history.last_mut().unwrap();
+            last.touched = crate::undo::touched(&last.mailbox, &s.mailbox);
+            s.run("edit.undo", &json!({})).unwrap();
+            let mut now = s.mailbox.message(id).unwrap().categories.clone();
+            now.sort();
+            assert_eq!(now, both, "kind {kind}, waits: {waits}, left: {left:?}");
+            s.run("edit.redo", &json!({})).unwrap();
+            assert_eq!(s.mailbox.message(id).unwrap().categories, left, "kind {kind}, waits: {waits}, redone");
+        }
+    }
+}

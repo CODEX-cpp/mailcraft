@@ -1590,25 +1590,15 @@ fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeS
         }
         let (mut categories, mut forwarded, mut keywords) = (c.categories.clone(), c.forwarded, c.keywords.clone());
         if let Some(((before, was, unsent), (after, is, unsent_now))) = touched.marks.get(id) {
-            // (A sender can write hundreds into a message: each is looked up, not compared with each.)
-            let keys = |list: &[String]| list.iter().map(|c| mailcraft_model::category_key(c)).collect::<HashSet<_>>();
-            let has = |keys: &HashSet<String>, name: &String| keys.contains(&mailcraft_model::category_key(name));
+            outbox::categories_back(&mut categories, before, after);
+            let keys = |list: &[String]| list.iter().map(|c| outbox::server_key(c)).collect::<HashSet<_>>();
             let (had, given) = (keys(before), keys(after));
-            categories.retain(|c| has(&had, c) || !has(&given, c));
-            let mut here = keys(&categories);
-            for name in before.iter().filter(|c| !has(&given, c)) {
-                if here.insert(mailcraft_model::category_key(name)) {
-                    categories.push(name.clone());
+            for name in before.iter().chain(after) {
+                let key = outbox::server_key(name);
+                if had.contains(&key) != given.contains(&key) {
+                    keywords.ask_again(name);
                 }
             }
-            // One the change only wrote another way (`Work`, `WORK`) is written as it was.
-            let written: HashSet<&String> = after.iter().collect();
-            for name in before.iter().filter(|name| has(&given, name) && !written.contains(name)) {
-                if let Some(c) = categories.iter_mut().find(|c| written.contains(&&**c) && same_category(c, name)) {
-                    c.clone_from(name);
-                }
-            }
-            before.iter().chain(after).filter(|c| !has(&had, c) || !has(&given, c)).for_each(|name| keywords.ask_again(name));
             keywords.take_back(unsent, unsent_now);
             if was != is {
                 forwarded = *was;

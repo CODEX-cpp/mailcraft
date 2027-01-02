@@ -3,7 +3,9 @@
 //! Undo of what was done with a message that is in an Outbox by now, when something came of its send
 //! since: what the step changed of it goes back, and what the sending made of it stays (#3632).
 
-use mailcraft_model::{Message, sync::same_category};
+use std::collections::HashSet;
+
+use mailcraft_model::Message;
 
 /// `m`, as it is now, gets what `changed` of it from `before`; of the categories, which its server
 /// changes too, only what the step did with them (it left `given`).
@@ -16,22 +18,32 @@ pub(crate) fn put_back(m: &mut Message, before: &Message, given: Option<&[String
     }
 }
 
+/// A category's name as a server compares it: without regard to case. (Two that differ by a tab against
+/// a space are two there, #454, also where the list of categories takes them for one.)
+pub(crate) fn server_key(name: &str) -> String {
+    name.chars().flat_map(char::to_lowercase).collect()
+}
+
 /// Categories as a list that others add to too (R3 spec S17): what the change added (from `before` to
 /// `after`) is taken off and what it took off is put back; one added in Outlook meanwhile stays.
 pub(crate) fn categories_back(categories: &mut Vec<String>, before: &[String], after: &[String]) {
     if before == after {
         return;
     }
-    let has = |list: &[String], name: &String| list.iter().any(|c| same_category(c, name));
-    categories.retain(|c| has(before, c) || !has(after, c));
-    for c in before.iter().filter(|c| !has(after, c)) {
-        if !has(categories, c) {
-            categories.push(c.clone());
+    // (A sender can write hundreds into a message: each is looked up, not compared with each.)
+    let keys = |list: &[String]| list.iter().map(|c| server_key(c)).collect::<HashSet<_>>();
+    let (had, given) = (keys(before), keys(after));
+    categories.retain(|c| had.contains(&server_key(c)) || !given.contains(&server_key(c)));
+    let mut here = keys(categories);
+    for name in before.iter().filter(|c| !given.contains(&server_key(c))) {
+        if here.insert(server_key(name)) {
+            categories.push(name.clone());
         }
     }
     // One the change only wrote another way (`Work`, `WORK`) is written as it was.
-    for name in before.iter().filter(|name| has(after, name) && !after.contains(name)) {
-        if let Some(c) = categories.iter_mut().find(|c| after.contains(c) && same_category(c, name)) {
+    let written: HashSet<&String> = after.iter().collect();
+    for name in before.iter().filter(|name| given.contains(&server_key(name)) && !written.contains(name)) {
+        if let Some(c) = categories.iter_mut().find(|c| written.contains(&&**c) && server_key(c) == server_key(name)) {
             c.clone_from(name);
         }
     }
