@@ -753,7 +753,10 @@ fn asks_as_the_window(app: &MailApp, id: &str, params: &Value) -> Option<String>
     asks.then(|| format!("`{id}` would bring up a question of the window's own, or a dialog agents don't open: nothing was done"))
 }
 
-fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, allow: &[Class]) -> Outcome {
+fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, params: Value, allow: &[Class]) -> Outcome {
+    // Numbers are read as the commands read them (`12.0` is `12`), once: what is judged, asked about, held
+    // to the yes and run is this one value.
+    let mut params = mailcraft_engine::p::plain_numbers(params);
     if let Some(why) = asks_as_the_window(app, id, &params) {
         return err(why);
     }

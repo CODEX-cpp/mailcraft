@@ -631,3 +631,20 @@ fn an_undo_that_puts_back_the_accounts_and_a_rule_onto_another_server_names_send
         "an undo that puts back the accounts and a rule filing onto another server ran with `--allow accounts` alone (rule back: {back}, messages on their way onto the server: {put_up}): {e:?}"
     );
 }
+
+/// Headless, and in a batch: an id written `12.0` is judged as 12.
+#[test]
+fn a_decimal_id_is_judged_as_the_number_it_is() {
+    let s = Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
+    let outbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Outbox).unwrap().id;
+    let id = s.mailbox.messages.values().find(|m| !m.draft && m.folder != outbox).unwrap().id;
+    let mut h = Headless::new(s, Vec::new());
+    for p in [json!({"ids": [id], "folder": outbox}), json!({"ids": [id as f64], "folder": outbox as f64})] {
+        for (tool, args) in
+            [("execute", json!({"command": "mail.move", "params": p})), ("batch", json!({"commands": [{"command": "mail.move", "params": p}]}))]
+        {
+            assert!(err(&mut h, &Policy::default(), tool, args).is_some_and(|e| e.contains("--allow send")), "{tool} {p}");
+        }
+    }
+    assert_ne!(h.session.mailbox.message(id).unwrap().folder, outbox);
+}

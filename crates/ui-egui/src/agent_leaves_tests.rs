@@ -347,7 +347,9 @@ fn an_agent_asks_before_it_closes_an_appointments_window_the_owner_changed() {
     testing::text(&mut w, " (moved)");
     assert_eq!(w.state().windows.unsaved(), 1);
     let everything = Class::ALL.to_vec();
-    for params in [json!({}), json!({"all": true}), json!({"window": window}), json!({"event": event})] {
+    // (`3.0` names the window that `3` does.)
+    let decimals = [json!({"window": window as f64}), json!({"event": event as f64})];
+    for params in [json!({}), json!({"all": true}), json!({"window": window}), json!({"event": event})].into_iter().chain(decimals) {
         let (now, rx) = allowed(w.state_mut(), "ui.closeWindow", params.clone(), everything.clone());
         assert!(now.is_none(), "{params}: asked even so");
         let (class, what) = question(w.state()).unwrap();

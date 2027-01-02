@@ -1036,3 +1036,83 @@ fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
             .any(|change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "projects"))
     );
 }
+
+/// `v` with every whole number in it written another way.
+fn rewritten(v: &Value, how: &dyn Fn(u64) -> Value) -> Value {
+    match v {
+        Value::Number(n) => n.as_u64().map_or_else(|| v.clone(), how),
+        Value::Array(all) => all.iter().map(|x| rewritten(x, how)).collect(),
+        Value::Object(all) => Value::Object(all.iter().map(|(k, x)| (k.clone(), rewritten(x, how))).collect()),
+        _ => v.clone(),
+    }
+}
+
+fn prepared(setup: Setup) -> (MailApp, Ids) {
+    let mut a = app();
+    let i = ids(&a);
+    for (command, p) in [
+        ("mail.select", json!({"id": i.message})),
+        ("people.select", json!({"id": i.contact})),
+        ("tasks.select", json!({"id": i.task})),
+        ("calendar.select", json!({"id": i.event})),
+    ] {
+        a.execute(command, p).unwrap();
+    }
+    set_up(&mut a, setup, &i);
+    (a, i)
+}
+
+/// The commands read `12.0` as 12: so does the gate, nested too, and its question is the same one. A number as
+/// text, or null, names nothing that the gate didn't see: nothing is done with it unasked.
+#[test]
+fn a_number_is_judged_as_the_command_reads_it() {
+    let question = |a: &MailApp| a.asking.front().map(|q| (q.id.clone(), q.class, q.what.clone(), q.params.clone()));
+    let mut wrong = Vec::new();
+    let all = rows(&app());
+    for (id, text, setup) in all {
+        let (mut plain, i) = prepared(setup);
+        let p = params(&text, &i);
+        agent(&mut plain, &id, p.clone());
+        let (mut a, _) = prepared(setup);
+        agent(&mut a, &id, rewritten(&p, &|n| json!(n as f64)));
+        if question(&plain).is_none() || question(&a) != question(&plain) {
+            wrong.push(format!("{id} with 12.0: {:?}, not {:?}", question(&a), question(&plain)));
+        }
+        let (plain, a) = (prepared(setup).0, prepared(setup).0);
+        for allow in [Vec::new(), agent::Class::ALL.to_vec()] {
+            let verdict = |a: &MailApp, p: &Value| format!("{:?}", agent::check(&a.session, &id, p, &allow));
+            if verdict(&plain, &p) != verdict(&a, &rewritten(&p, &|n| json!(n as f64))) {
+                wrong.push(format!("{id}: the engine's verdict"));
+            }
+        }
+        for how in [&(|n: u64| json!(n.to_string())) as &dyn Fn(u64) -> Value, &|_| Value::Null] {
+            let other = rewritten(&p, how);
+            if other == p {
+                continue;
+            }
+            let (mut a, _) = prepared(setup);
+            let (now, _) = agent(&mut a, &id, other.clone());
+            // (These two then mean the folder in view and this computer's own list, which need no yes.)
+            let elsewhere = matches!(id.as_str(), "file.import" | "category.set")
+                && a.session.mailbox.messages_in(i.outbox).count() == plain.session.mailbox.messages_in(i.outbox).count()
+                && a.session.mailbox.categories.iter().any(|c| c.name == "Travel") == (id == "category.set");
+            if !elsewhere && now.as_ref().is_some_and(|v| v["ok"] == true) {
+                wrong.push(format!("{id} ran unasked with {other}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A message the owner wrote in, named by `12.0`, isn't thrown away with its window unasked.
+#[test]
+fn a_message_named_by_a_decimal_is_asked_about_too() {
+    let mut a = app();
+    a.execute("mail.new", json!({"to": "alice@example.org", "subject": "The owner's", "window": true})).unwrap();
+    a.execute("compose.set", json!({"body": "Written"})).unwrap();
+    let id = a.session.all_composing().next().unwrap().id;
+    a.session.composing_by_id_mut(id).unwrap().owner_changed = true;
+    let (now, _) = agent(&mut a, "ui.closeWindow", json!({"compose": id as f64, "discard": true}));
+    assert!(now.is_none() && a.asking.len() == 1, "{now:?}");
+    assert!(a.session.composing_by_id(id).is_some());
+}
