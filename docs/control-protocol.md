@@ -108,16 +108,20 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   screen for half a second, as an agent's question does, a script's click too, unless the owner's hand
   brought up that dialog. A bar above a message or the list, which can stay for days, is no question: it
   holds nobody;
-- `ui.dialog` opens the dialogs in `OPENS` for an agent, and none of the window's questions. Nor does it, or
-  any other command, bring up a dialog for an agent when a button or a key of that dialog runs a command this
-  agent would be asked about or refused (`Dialog::runs`): the refusal names that command, which asks the owner
-  when it is called. `ui.eventWindow` with `do` `close` brings no question up either. A question of the
+- `ui.dialog` opens none of the window's questions for an agent, and by default only the dialogs that change
+  nothing: `about`, `contributors`, `testers`, `folderProperties`, `wordCount`, `viewSource`, `tracking`, and
+  the panels `syncProgress` and `syncProblems`. No other command of an agent's brings up another one either. The
+  refusal names the command to call instead. A dialog that does what the owner has to allow opens for an agent
+  that was allowed everything the dialog can do (`Dialog::runs`), except one that works on a message the owner
+  has written in. `commands` never opens. `ui.eventWindow` with `do` `close` brings no question up either. A question of the
   window's own that an agent brought up otherwise (`ui.graphSwitch`, its input) goes unanswered after 50
   seconds, and counts as a no;
-- a message an agent started or changed is marked, and its draft too. Sent with the keyboard (the keys of
-  Send, Enter or Space on a Send button, Enter in Send Later) or from the system's menu bar, it is asked
-  about first, with whom it goes to and its subject. A click on Send sends it once it has been in front for
-  half a second;
+- what an agent started or changed is marked: a message, its draft and its copy in the Outbox; an
+  appointment's window; an item of the calendar, until MailCraft is closed. Mailed with the keyboard (the keys
+  of Send, Enter or Space on a Send button, Enter in Send Later) or from the system's menu bar, it is asked
+  about first; of a message, with whom it goes to and its subject. The owner's click on Send sends it once it
+  has been in front for half a second since it came up and since the agent's last change. What an agent's input
+  presses (`ui.click`, `ui.key`) mails nothing by itself, whatever it is about: it is asked about;
 - after a no, a command of the same class (`needs`) isn't asked about for half a minute, and for twice as
   long after each further no, an hour at most: it is refused at once. So it is after a question nobody
   answered. A yes starts afresh, and so does an hour without a no once that time is over. A class allowed in

@@ -614,6 +614,8 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         copy.draft = there.draft.unwrap_or(true);
         // Plain text by the owner's choice, whatever form the draft went up in.
         copy.draft_plain = copy.draft && m.draft_plain;
+        // (What an agent wrote may have gone up before: the server's copy is as much its work.)
+        copy.agent_started = m.agent_started;
         // The server's own version, a draft on its word: so kept through a save and the repair
         // of sent copies an earlier version took for drafts, wherever the server has it.
         if copy.draft {

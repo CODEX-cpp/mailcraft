@@ -446,6 +446,11 @@ impl Windows {
         self.last
     }
 
+    /// The windows that are open, and whether the control channel opened each ([`Open::by_agent`]).
+    pub(crate) fn numbers(&self) -> Vec<(u64, bool)> {
+        self.open.iter().map(|w| (w.id, w.by_agent)).collect()
+    }
+
     /// Whether the window `id` is the control channel's ([`Open::by_agent`]).
     #[cfg(test)]
     pub(crate) fn is_agents(&self, id: u64) -> bool {

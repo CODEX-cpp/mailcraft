@@ -490,59 +490,61 @@ impl Dialog {
         }
     }
 
-    /// The commands its own buttons and keys run, with what it holds now: an agent doesn't open a
-    /// dialog when one of them, run by that agent, would be asked about or refused
-    /// ([`crate::agent_gate::dialog_refused`]). One that no command does is named by the nearest.
+    /// All that its buttons and keys run, whatever is typed or chosen in it: nothing for a dialog that
+    /// changes nothing. An agent opens none that does ([`crate::agent_gate::dialog_refused`]) but when it was
+    /// allowed every one of them. The first is the one an agent is told to call; [`OWNERS`] stands for what no
+    /// agent runs.
     pub(crate) fn runs(&self, app: &MailApp) -> Vec<(&'static str, Value)> {
-        let one = |id: &'static str| vec![(id, json!({}))];
+        /// A command that is never an agent's.
+        const OWNERS: &str = "ui.removeAllData";
+        let all = |ids: &[&'static str]| ids.iter().map(|id| (*id, json!({}))).collect::<Vec<_>>();
+        // (A file it was opened for, by its path, and a printer.)
+        let path = |id: &'static str| vec![(id, json!({"path": "."}))];
         match self {
             // (Whatever command the owner finds there, the first one on Enter.)
-            Dialog::Commands { .. } => one("compose.send"),
-            Dialog::Folder { mode: FolderMode::New { .. }, .. } => one("folder.new"),
-            Dialog::Folder { mode: FolderMode::Rename { .. }, .. } => one("folder.rename"),
-            Dialog::SearchFavorite { .. } => one("search.favorite"),
-            Dialog::GoToDate { .. } => one("view.goToDate"),
+            Dialog::Commands { .. } => all(&[OWNERS]),
+            Dialog::Folder { mode: FolderMode::New { .. }, .. } => all(&["folder.new"]),
+            Dialog::Folder { mode: FolderMode::Rename { .. }, .. } => all(&["folder.rename"]),
+            Dialog::SearchFavorite { .. } => all(&["search.favorite"]),
+            Dialog::GoToDate { .. } => all(&["view.goToDate"]),
             Dialog::MoveItems(d) => d.runs(app).into_iter().collect(),
             Dialog::AddReminder(d) => vec![d.command()],
-            Dialog::SendLater(d) => one(d.runs()),
+            Dialog::SendLater(d) => d.runs(),
             Dialog::Snooze(d) => vec![("mail.snooze", d.params())],
-            Dialog::DavPassword(_) | Dialog::DavSettings(_) => one("account.davSet"),
-            Dialog::ReplyTo { .. } => one("compose.replyTo"),
-            Dialog::SharedMailbox { .. } => one("account.addSharedMailbox"),
-            Dialog::OpenCalendar { .. } => one("calendar.openShared"),
-            Dialog::Subscribe { .. } => one("calendar.subscribe"),
-            Dialog::Link { .. } => one("compose.link"),
-            Dialog::DateTime { .. } => one("insert.dateTime"),
+            Dialog::DavPassword(_) | Dialog::DavSettings(_) => all(&["account.davSet", "account.davOff"]),
+            Dialog::ReplyTo { .. } => all(&["compose.replyTo"]),
+            Dialog::SharedMailbox { .. } => all(&["account.addSharedMailbox", "account.removeSharedMailbox"]),
+            Dialog::OpenCalendar { .. } => all(&["calendar.openShared"]),
+            Dialog::Subscribe { .. } => all(&["calendar.subscribe"]),
+            Dialog::Link { .. } => all(&["compose.link"]),
+            Dialog::DateTime { .. } => all(&["insert.dateTime"]),
             Dialog::Password { .. } => vec![("ui.sync", json!({"password": ""}))],
-            Dialog::DiscardDraft { .. } => one("compose.discard"),
+            Dialog::DiscardDraft { .. } => all(&["compose.discard", OWNERS]),
             Dialog::Confirm { command, params, .. } => {
-                // (A command that isn't an agent's has no name here, and is refused as such.)
-                let id = mailcraft_engine::agent::runnable().find(|id| id == command).unwrap_or("ui.removeAllData");
+                let id = mailcraft_engine::agent::runnable().find(|id| id == command).unwrap_or(OWNERS);
                 vec![(id, params.clone())]
             }
-            Dialog::GraphSwitch { .. } => one("ui.graphSwitch"),
+            Dialog::GraphSwitch { .. } => all(&["ui.graphSwitch"]),
             Dialog::Form(form) => form.runs(),
-            Dialog::ReportProblem(_) => one("ui.reportProblem"),
+            Dialog::ReportProblem(_) => all(&["ui.reportProblem"]),
             Dialog::Meeting(dialog) => dialog.runs(),
-            Dialog::AutomaticReplies(_) => one("account.setAutomaticReplies"),
-            // (They read the file they were opened for, by its path.)
-            Dialog::ImportTree(_) => vec![("file.importFolderTree", json!({"path": "."}))],
+            Dialog::AutomaticReplies(_) => all(&["account.setAutomaticReplies", "ui.connectMicrosoft"]),
+            Dialog::ImportTree(_) => path("file.importFolderTree"),
             #[cfg(not(target_arch = "wasm32"))]
-            Dialog::ImportMbox(_) => vec![("file.import", json!({"path": "."}))],
-            Dialog::ImportPst(_) => vec![("file.importPst", json!({"path": "."}))],
-            Dialog::MergeContacts(_) => one("people.merge"),
-            Dialog::Senders(_) => one("ui.unsubscribeMany"),
-            Dialog::DigitalSignatures(_) | Dialog::SigningPin(_) => one("account.setSigning"),
-            Dialog::EncryptStop(_) => one("compose.encrypt"),
-            Dialog::MoveContacts(_) => one("people.moveToFolder"),
-            Dialog::Pick(d) => one(d.command()),
-            Dialog::NameChoice(_) => one("compose.checkNames"),
-            Dialog::Security(_) => one("ui.importPrivateKey"),
-            // (To a printer, which no command of an agent's reaches.)
-            Dialog::Print(_) => vec![("file.print", json!({"path": "."}))],
-            Dialog::FindReplace(_) => one("edit.replace"),
-            Dialog::Spelling(_) => vec![("compose.replaceText", json!({})), ("ui.dictionary.add", json!({}))],
-            Dialog::Symbol(_) => one("insert.symbol"),
+            Dialog::ImportMbox(_) => path("file.import"),
+            Dialog::ImportPst(_) => path("file.importPst"),
+            Dialog::MergeContacts(_) => all(&["people.merge"]),
+            Dialog::Senders(_) => all(&["ui.unsubscribeMany", "mail.deletePermanently"]),
+            Dialog::DigitalSignatures(_) | Dialog::SigningPin(_) => all(&["account.setSigning", "account.setEncryption", OWNERS]),
+            Dialog::EncryptStop(_) => all(&["compose.encrypt", OWNERS]),
+            Dialog::MoveContacts(_) => all(&["people.moveToFolder"]),
+            Dialog::Pick(d) => all(&[d.command()]),
+            Dialog::NameChoice(_) => all(&["compose.checkNames"]),
+            Dialog::Security(_) => all(&["ui.importPrivateKey"]),
+            Dialog::Print(_) => path("file.print"),
+            Dialog::FindReplace(_) => all(&["edit.replace"]),
+            Dialog::Spelling(_) => all(&["compose.replaceText", "ui.dictionary.add"]),
+            Dialog::Symbol(_) => all(&["insert.symbol"]),
             // (They show something, and change nothing.)
             Dialog::FolderProperties(_)
             | Dialog::WordCount { .. }
@@ -3086,13 +3088,19 @@ fn name_box(ui: &mut Ui, name: &mut String, error: &str, hint: &str, ok_label: &
 
 /// OK and Cancel, right-aligned. Returns `(ok, cancel)`.
 pub(crate) fn buttons(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> (bool, bool) {
-    let mut result = (false, false);
+    let (ok, cancel) = ok_cancel(ui, ok_label, ok_enabled);
+    (ok.clicked(), cancel)
+}
+
+/// The same, with the whole of what OK says (for one that sends).
+pub(crate) fn ok_cancel(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> (egui::Response, bool) {
     ui.add_space(4.0);
-    button_row(ui, |ui| {
-        result.1 = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
-        result.0 = primary_button(ui, ok_label, ok_enabled).clicked();
+    let layout = crate::rtl::trailing_layout(egui::Align::Center);
+    let row = ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), layout, |ui| {
+        let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
+        (primary_button(ui, ok_label, ok_enabled), cancel)
     });
-    result
+    row.inner
 }
 
 /// How wide an answer's button is drawn: its caption laid out as the button lays it out, the
@@ -3875,6 +3883,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 // whole batch — never a smaller one, and never what is selected by now (U-2).
                 let reach = ask.calendar.as_ref().map(|shown| shown.check(&app.session, command.as_str(), params));
                 // (Sending it is asked about anew when the message changed meanwhile: `MailApp::run`.)
+                app.send_answer = true;
                 if let Some(asked) = ask.message.take() {
                     app.send_yes = Some(asked);
                 }
@@ -3898,6 +3907,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         app.session.only_shown = Some(only);
                     }
                     let ran = go_ahead(app, &command, params);
+                    app.send_answer = false;
                     app.session.only_shown = None;
                     // A cut is used up by the paste that went through — and by nothing else: a
                     // refusal, a cancelled question or a paste that asks something more leaves it.

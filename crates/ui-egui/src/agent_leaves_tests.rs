@@ -284,9 +284,10 @@ fn a_form_with_nothing_changed_since_it_opened_is_closed_without_a_question() {
     let (now, _) = agent(w.state_mut(), "ui.closeDialog", json!({}));
     assert_eq!(now.unwrap()["ok"], true);
     assert!(w.state().dialog.is_none());
-    // Filled in by the agent as it opened it.
+    // Filled in as it opened (by the owner: an agent opens no form).
     let (now, _) = agent(w.state_mut(), "ui.dialog", json!({"name": "task", "title": "The agent's"}));
-    assert_eq!(now.unwrap()["ok"], true);
+    assert_eq!(now.unwrap()["ok"], false);
+    w.state_mut().execute("ui.dialog", json!({"name": "task", "title": "Filled in"})).unwrap();
     assert!(form_open(&w));
     let (now, _) = agent(w.state_mut(), "ui.closeDialog", json!({}));
     assert_eq!(now.unwrap()["ok"], true);
@@ -389,7 +390,7 @@ fn a_form_the_owner_is_changing_stays_whatever_dialog_an_agent_would_open() {
     w.state_mut().execute("ui.closeDialog", json!({})).unwrap();
     w.state_mut().execute("ui.dialog", json!({"name": "contact"})).unwrap();
     w.run_steps(3);
-    let (now, _) = allowed(w.state_mut(), "ui.approvalHelp", json!({"account": account}), vec![Class::Accounts]);
+    let (now, _) = allowed(w.state_mut(), "ui.approvalHelp", json!({"account": account}), Class::ALL.to_vec());
     assert_eq!(now.unwrap()["ok"], true);
     assert_eq!(w.state().dialog.as_ref().map(|d| d.name()), Some("account"));
 }

@@ -15,9 +15,10 @@ use std::sync::Arc;
 use egui::Ui;
 use mailcraft_model::{Id, Message};
 use mailcraft_time::DateTime;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::MailApp;
+use crate::agent_gate::{Item, Press, send_pressed};
 use crate::forms::kit;
 use crate::theme::Tokens;
 
@@ -149,21 +150,30 @@ impl Ask {
             };
         }
         let ok_label = if self.mode == Mode::Send { tl!("Send") } else { tl!("OK") };
-        let (ok, cancel) = crate::dialogs::buttons(ui, ok_label, true);
+        let (ok, cancel) = crate::dialogs::ok_cancel(ui, ok_label, true);
         if cancel {
             return Outcome::Close;
         }
-        app.send_clicked = ok && crate::agent_gate::by_mouse(ui.ctx());
-        if ok || pass.submit { self.go(app) } else { Outcome::Open }
+        // (Delay Delivery sends nothing.)
+        let item = match self.mode {
+            Mode::Delay => None,
+            Mode::Send => self.compose.map(Item::Compose),
+            Mode::Change(id) => Some(Item::Message(id)),
+        };
+        let mut press = item.map_or(if ok.clicked() { Press::Sends } else { Press::No }, |item| send_pressed(app, "later", item, &ok));
+        if pass.submit && press == Press::No && !ok.clicked() {
+            press = Press::Asks;
+        }
+        if press == Press::No { Outcome::Open } else { self.go(app, press) }
     }
 
-    /// The command OK runs.
-    pub(crate) fn runs(&self) -> &'static str {
-        match self.mode {
-            Mode::Delay => "compose.delay",
-            Mode::Send => "compose.sendLater",
-            Mode::Change(_) => "mail.setSendTime",
-        }
+    /// What it runs.
+    pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+        vec![match self.mode {
+            Mode::Delay => ("compose.delay", json!({})),
+            Mode::Send => ("compose.sendLater", json!({})),
+            Mode::Change(id) => ("mail.setSendTime", json!({"id": id})),
+        }]
     }
 
     /// Whether another message is being written in front than the one the dialog was opened for, which the
@@ -177,7 +187,7 @@ impl Ask {
     }
 
     /// OK: run the command for the time typed. A refusal is said in the dialog, which stays.
-    pub(crate) fn go(&mut self, app: &mut MailApp) -> Outcome {
+    pub(crate) fn go(&mut self, app: &mut MailApp, press: Press) -> Outcome {
         if self.another(app) {
             return Outcome::Open;
         }
@@ -187,8 +197,11 @@ impl Ask {
         };
         let ran = match self.mode {
             Mode::Delay => app.execute("compose.delay", json!({"at": at})),
+            // (By a key, `MailApp::run` asks when an agent had a hand in it.)
+            Mode::Send if press == Press::Sends => crate::agent_gate::send(app, press, "compose.sendLater", json!({"at": at})),
             Mode::Send => app.run("compose.sendLater", json!({"at": at})),
-            Mode::Change(id) => app.execute("mail.setSendTime", json!({"id": id, "at": at})),
+            Mode::Change(id) if press == Press::Sends => crate::agent_gate::send(app, press, "mail.setSendTime", json!({"id": id, "at": at})),
+            Mode::Change(id) => app.run("mail.setSendTime", json!({"id": id, "at": at})),
         };
         match ran {
             Ok(_) => Outcome::Close,

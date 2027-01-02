@@ -242,22 +242,19 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
-    /// The commands its buttons and keys run ([`crate::dialogs::Dialog::runs`]).
+    /// All that its buttons and keys run ([`crate::dialogs::Dialog::runs`]).
     pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+        let all = |ids: &[&'static str]| ids.iter().map(|id| (*id, Value::Null)).collect::<Vec<_>>();
         let (mut runs, delete) = match self {
-            Form::Event(f) => {
-                let mut runs = vec![f.command()];
-                if f.is_meeting() {
-                    runs.push(("calendar.newMeeting", serde_json::json!({"send": true})));
-                }
-                (runs, "calendar.delete")
-            }
+            Form::Event(f) => (vec![f.command(), ("calendar.newMeeting", serde_json::json!({"send": true}))], "calendar.delete"),
             Form::Contact(f) => (vec![f.command()], "people.delete"),
             Form::Task(f) => (vec![f.command()], "tasks.delete"),
-            Form::Account(_) | Form::GnomeAccounts(_) => return vec![("account.add", Value::Null)],
-            Form::Categories(_) => return vec![("category.set", Value::Null), ("category.remove", Value::Null)],
-            Form::Rules(_) => return vec![("rules.add", Value::Null)],
-            Form::Junk(_) => return vec![("junk.blockSender", Value::Null)],
+            Form::Account(_) | Form::GnomeAccounts(_) => {
+                return all(&["account.add", "account.edit", "account.remove", "signature.defaults", "ui.keepOffline"]);
+            }
+            Form::Categories(_) => return all(&["category.set", "category.remove", "category.addToOutlook"]),
+            Form::Rules(_) => return all(&["rules.add", "rules.edit", "rules.remove", "rules.run"]),
+            Form::Junk(_) => return all(&["junk.blockSender", "junk.remove"]),
         };
         if let Some(id) = self.editing() {
             runs.push((delete, serde_json::json!({"id": id})));
@@ -1135,6 +1132,11 @@ pub(crate) mod kit {
                 .add(Shape::line(vec![pos2(c.x - 2.75, c.y - 1.0), pos2(c.x, c.y + 1.25), pos2(c.x + 2.75, c.y - 1.0)], Stroke::new(1.1, color)));
         }
 
+        /// Where the bar leaves what its Send said in this frame, for [`crate::agent_gate::send_pressed`].
+        pub fn send_id(window: u64) -> egui::Id {
+            egui::Id::unique(("window_bar_send", window))
+        }
+
         /// Lay the bar out across `ui`, for the window numbered `window`. `menu` lists what is
         /// under the `▾` of the button with the key it is given. Answers the key of the button
         /// that was clicked.
@@ -1161,6 +1163,7 @@ pub(crate) mod kit {
             };
             let (shown, more) = fit(items, &width, area.width());
             let mut clicked = None;
+            ui.data_mut(|d| d.remove::<egui::Response>(send_id(window)));
             let mut x = area.min.x;
             let mut before: Option<u8> = None;
             for (i, labelled) in &shown {
@@ -1206,8 +1209,13 @@ pub(crate) mod kit {
                         ui.set_min_width(200.0);
                         menu(ui, item.key);
                     });
-                } else if resp.clicked() && item.on {
-                    clicked = Some(item.key);
+                } else {
+                    if resp.clicked() && item.on {
+                        clicked = Some(item.key);
+                    }
+                    if item.key == "send" {
+                        ui.data_mut(|d| d.insert_temp(send_id(window), resp));
+                    }
                 }
                 x += w;
                 before = Some(item.section);
@@ -1230,12 +1238,16 @@ pub(crate) mod kit {
                         before = Some(item.section);
                         if item.menu {
                             ui.menu_button(item.tip.as_str(), |ui| menu(ui, item.key));
-                        } else if ui
-                            .add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)))
-                            .clicked()
-                        {
-                            clicked = Some(item.key);
-                            ui.close();
+                        } else {
+                            let resp =
+                                ui.add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)));
+                            if resp.clicked() {
+                                clicked = Some(item.key);
+                                ui.close();
+                            }
+                            if item.key == "send" {
+                                ui.data_mut(|d| d.insert_temp(send_id(window), resp));
+                            }
                         }
                     }
                 });
@@ -1258,6 +1270,8 @@ mod event {
     use mailcraft_model::{Address, Freq, Id, Importance, Recurrence, ResponseOptions, ShowAs, format_list};
     use mailcraft_time::{Date, DateTime, Weekday, Zone, month_name, time_short};
     use serde_json::{Map, Value, json};
+
+    use crate::agent_gate::{Item, Press, send_pressed};
 
     use super::kit::{
         self, Pass, bar, body_sized, category_chips, changes, chip, date_note, date_ok, day_chip, error, error_room, footer, multiline_rest, object,
@@ -3574,6 +3588,14 @@ mod event {
                 Ask::Send => Act::Save { close: true },
             });
             let mut asked = if windowed { self.bar(app, ui) } else { None };
+            let about = Item::Window(kit::window());
+            let press = match ui.data(|d| d.get_temp::<egui::Response>(bar::send_id(kit::window()))) {
+                Some(button) if windowed => send_pressed(app, "meeting", about, &button),
+                _ => Press::No,
+            };
+            if asked == Some("send") && press == Press::No {
+                asked = None;
+            }
             // In a window of its own the fields go down to the window's foot, less the room for
             // what a command refused.
             let margin = if windowed { MARGIN } else { 0 };
@@ -3606,7 +3628,8 @@ mod event {
             }
             match asked {
                 Some("save") => act = Some(Act::Save { close: true }),
-                Some("send") => act = Some(Act::Send { pressed: true }),
+                // (Not pressed by the owner, or too soon to have been meant: as by a key, it is asked about.)
+                Some("send") => act = Some(Act::Send { pressed: press == Press::Sends }),
                 Some("delete") => act = Some(Act::Delete),
                 Some("appointment") => self.page = Page::Appointment,
                 Some("scheduling") => self.page = Page::Scheduling,
@@ -3705,7 +3728,12 @@ mod event {
                     (command, params, After::Close)
                 }
             };
-            self.run(app, command, params, after)
+            let verdict = self.run(app, command, params, after);
+            // (A question about what an agent filled in waits until it can have been read.)
+            if self.waiting.is_some() && crate::agent_gate::is_agents(app, about) {
+                app.question_by_hand = None;
+            }
+            verdict
         }
 
         /// Run a command of the form. A change that reaches further than it looks (which of a

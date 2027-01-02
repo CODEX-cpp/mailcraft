@@ -66,8 +66,8 @@ attachment opener refuses or asks about first: programs and scripts, web pages (
 or separated by commas, lets the agent do that class without asking. There is no way to allow
 everything at once. Headless, it is the only way to let an agent do the owner's things; bridged,
 it skips the question for that class. `input` (raw clicks and keys in the window, with which an
-agent could press anything, Send too, but no answer to a question) is never asked about: without `--allow input`, `click` and
-`key` are refused.
+agent can press most things, but gives no answer to a question, and what it presses mails nothing: each Send
+it presses asks the owner) is never asked about: without `--allow input`, `click` and `key` are refused.
 
 **What the owner is changing.** An agent never takes the window off what the owner is writing or
 changing without the owner's yes in the window, every time: no `--allow` skips this question
@@ -176,15 +176,19 @@ itself (what goes with a mailbox file, a delete for good, a message or an appoin
 changes that aren't saved, the switch to Microsoft Graph, a send that can't be encrypted for everybody),
 while a window has a field for a password, a passphrase, a PIN, a recovery key or a private address, and
 for three seconds after such a field, an agent only reads, as while its own question is up, whatever it
-was allowed. `ui.dialog` opens listed dialogs only for an agent, no such question, and no dialog
-with a button or a key that does what the agent would be asked about or refused: the refusal names the
-command to call instead. One that an agent
+was allowed. `ui.dialog` opens no such question for an agent, and by default only the
+dialogs that change nothing: `about`, `contributors`, `testers`, `folderProperties`, `wordCount`, `viewSource`,
+`tracking`, and the panels `syncProgress` and `syncProblems`. The refusal of any other names the command to call
+instead. One that does what needs `--allow` opens when the agent was allowed everything that can be done in it,
+except over a message the owner has written in. `commands`, which runs any command, never opens. One that an agent
 brought up another way goes by itself as a no after 50 seconds without an answer; the rest, and a field
 for a secret, stay until the owner closes them.
 
-**A message an agent wrote.** When the owner sends a message that an agent started or changed, and does so
-with the keyboard, MailCraft asks first, and names whom it goes to and its subject: also after the message was
-saved, closed and opened again. A click on Send sends it, once it has been in front for half a second.
+**What an agent wrote.** When the owner sends a message that an agent started or changed, or a meeting an agent
+filled in whose invitations a server mails, and does so with the keyboard, MailCraft asks first. Of a message it
+names whom it goes to and its subject, also after the message was saved, sent and taken back, or closed and
+opened again. The owner's click on Send sends it, once it has been in front for half a second since it came up
+and since the agent's last change to it.
 
 **What `ui_inspect` says of the owner's settings.** Only those that a command safe for agents sets
 or shows (the theme, the ribbon, the list's layout and the like). The rest are left out, and are

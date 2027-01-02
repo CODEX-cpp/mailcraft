@@ -11,7 +11,7 @@
 //! The owner's own scripts go on, and the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
 //! record with the windows as they were): what changed meanwhile makes it do nothing.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::mpsc::Sender;
 
 use egui::vec2;
@@ -269,8 +269,11 @@ pub(crate) struct Brought {
     /// before: a question that came up then is its doing.
     plays: bool,
     played: bool,
-    /// The messages being written as they were before that input.
-    writing: Option<Vec<mailcraft_engine::Compose>>,
+    /// What can be sent, as it was before that input.
+    before: Option<Before>,
+    /// What an agent started or changed since the window opened, and how often: the wait of its Send
+    /// starts again with each change.
+    touched: BTreeMap<Item, u64>,
     /// Why a dialog that the command running now would have brought up didn't come.
     pub(crate) refused: Option<String>,
     /// A question was up in the last run.
@@ -287,12 +290,13 @@ pub(crate) fn tick(app: &mut MailApp, now: f64) {
         app.secret_at = now;
     }
     expire(app, now);
-    if let Some(writing) = app.brought.writing.take() {
-        mark_changed(app, &writing);
+    if let Some(before) = app.brought.before.take() {
+        mark_changed(app, &before);
     }
     if app.agents_input {
-        app.brought.writing = Some(app.session.all_composing().cloned().collect());
+        app.brought.before = Some(Before::now(app));
     }
+    mark_windows(app);
     app.send_clicked = false;
     if app.dialog.is_none() {
         app.send_yes = None;
@@ -321,113 +325,264 @@ fn brought_up(app: &mut MailApp, now: f64, class: Option<Class>) {
     app.brought.up = up;
 }
 
-/// An agent started a message, or changed what is written in one: it is marked so
-/// ([`mailcraft_engine::Compose::agent_started`], which Save Draft keeps and nothing takes off).
-fn mark_changed(app: &mut MailApp, before: &[mailcraft_engine::Compose]) {
-    let same = |c: &mailcraft_engine::Compose| before.iter().find(|b| b.id == c.id).is_some_and(|b| crate::dialogs::same_message(b, c));
-    let changed: Vec<u64> = app.session.all_composing().filter(|c| !c.agent_started && !same(c)).map(|c| c.id).collect();
-    for id in changed {
+/// Something that goes to other people once its Send is pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Item {
+    /// A message being written.
+    Compose(u64),
+    /// A meeting being filled in, by its window.
+    Window(u64),
+    /// An item of the calendar.
+    Event(u64),
+    /// A message of the mailbox (one that waits in the Outbox).
+    Message(u64),
+}
+
+/// What can be sent, before something an agent does.
+pub(crate) struct Before {
+    writing: Vec<mailcraft_engine::Compose>,
+    events: BTreeMap<u64, std::sync::Arc<mailcraft_model::Event>>,
+}
+
+impl Before {
+    fn now(app: &MailApp) -> Before {
+        Before { writing: app.session.all_composing().cloned().collect(), events: app.session.mailbox.events.clone() }
+    }
+}
+
+/// Notes what an agent started or changed since `before`. A message is marked so
+/// ([`mailcraft_engine::Compose::agent_started`], which Save Draft and Send keep and nothing takes off).
+fn mark_changed(app: &mut MailApp, before: &Before) {
+    let same = |c: &mailcraft_engine::Compose| before.writing.iter().find(|b| b.id == c.id).is_some_and(|b| crate::dialogs::same_message(b, c));
+    let written: Vec<u64> = app.session.all_composing().filter(|c| !same(c)).map(|c| c.id).collect();
+    for id in written {
         if let Some(c) = app.session.composing_by_id_mut(id) {
             c.agent_started = true;
+        }
+        touch(app, Item::Compose(id));
+    }
+    let was = |id: &u64, e: &std::sync::Arc<mailcraft_model::Event>| before.events.get(id).is_some_and(|b| std::sync::Arc::ptr_eq(b, e));
+    let events: Vec<u64> = app.session.mailbox.events.iter().filter(|(id, e)| !was(id, e)).map(|(id, _)| *id).collect();
+    for id in events {
+        touch(app, Item::Event(id));
+    }
+}
+
+/// The windows an agent opened are its own from the first frame; and its input may have changed any.
+fn mark_windows(app: &mut MailApp) {
+    let input = app.agents_input;
+    for (id, agents) in app.windows.numbers() {
+        if input || agents && !app.brought.touched.contains_key(&Item::Window(id)) {
+            touch(app, Item::Window(id));
         }
     }
 }
 
-/// The message `params` name, when an agent wrote or changed it.
-fn agents_message<'a>(app: &'a MailApp, params: &Value) -> Option<&'a mailcraft_engine::Compose> {
-    app.session.compose_named(params).filter(|c| c.agent_started)
+fn touch(app: &mut MailApp, item: Item) {
+    let times = app.brought.touched.entry(item).or_default();
+    *times = times.saturating_add(1);
 }
 
-/// Whether what was clicked in this frame was clicked with the mouse (or a finger), not with a key.
-pub(crate) fn by_mouse(ctx: &egui::Context) -> bool {
-    ctx.input(|i| i.pointer.any_click())
+/// Whether an agent started or changed it.
+pub(crate) fn is_agents(app: &MailApp, item: Item) -> bool {
+    app.brought.touched.contains_key(&item)
+        || match item {
+            Item::Compose(id) => app.session.composing_by_id(id).is_some_and(|c| c.agent_started),
+            Item::Message(id) => app.session.mailbox.message(id).is_some_and(|m| m.agent_started),
+            Item::Window(_) | Item::Event(_) => false,
+        }
 }
 
-/// A Send button (`site`: which) was drawn: whether it sends now. Any but one of a message an agent
-/// wrote or changed does when it is clicked. That one takes a click of the mouse only once the message
-/// has been in front for as long as a question has to be, with the button in one place; with a key it
-/// asks first ([`send_question`]).
-pub(crate) fn send_pressed(app: &mut MailApp, ui: &egui::Ui, site: &'static str, button: &egui::Response) -> bool {
-    /// The message, how long it has been in front, whether its button answers, and whether a press
-    /// began since.
-    type Seen = (u64, OnScreen, bool, bool);
-    let Some(id) = agents_message(app, &Value::Null).map(|c| c.id) else { return button.clicked() };
-    let (ctx, layer) = (ui.ctx(), ui.layer_id());
-    let key = egui::Id::unique(("agents-send", site, layer));
-    let (was, mut on, _, mut pressed) = ctx.data(|d| d.get_temp::<Seen>(key)).unwrap_or_default();
-    if was != id {
-        (on, pressed) = (OnScreen::default(), false);
+/// An agent's input is played in this frame: what is pressed in it isn't the owner's.
+fn injected(app: &MailApp) -> bool {
+    app.driven && app.agents_input
+}
+
+/// What came of a button that sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Press {
+    No,
+    Sends,
+    /// It was pressed, and the owner is asked first.
+    Asks,
+}
+
+/// The one judge of every button that mails something (`site`: which), drawn now for `item`. The owner's
+/// press of one that no agent had a hand in sends. Of one that an agent started or changed, a click of the
+/// mouse (or a finger) does, and only once the button has stood in front in one place for as long as a
+/// question has to since it came and since the agent's last change; a key asks. An agent's own press asks
+/// whatever it is about.
+pub(crate) fn send_pressed(app: &mut MailApp, site: &'static str, item: Item, button: &egui::Response) -> Press {
+    /// What it was for and the agent's changes by then, how long it has been in front, and whether a press
+    /// began since it answers.
+    type Seen = (Option<(Item, u64)>, OnScreen, bool);
+    let (ctx, layer) = (&button.ctx, button.layer_id);
+    let agents = is_agents(app, item);
+    let mut answers = true;
+    if agents {
+        let about = Some((item, app.brought.touched.get(&item).copied().unwrap_or(0)));
+        let key = egui::Id::unique(("agents-send", site, layer));
+        let (was, mut on, mut pressed) = ctx.data(|d| d.get_temp::<Seen>(key)).unwrap_or_default();
+        if was != about {
+            (on, pressed) = (OnScreen::default(), false);
+        }
+        let front = ctx.memory(|m| m.layer_ids().filter(|l| l.order == layer.order && m.areas().is_visible(l)).last().is_none_or(|l| l == layer));
+        let seen = !viewport_hidden(ctx) && ctx.input(|i| i.focused) && (layer.order == egui::Order::Background || front);
+        let mut ready = on.drawn(ctx, seen);
+        on.work = work(app);
+        ready &= on.stood(vec![button.rect]);
+        if ctx.input(|i| i.pointer.any_pressed()) {
+            pressed = ready;
+        }
+        ctx.data_mut(|d| d.insert_temp(key, (about, on, pressed)));
+        answers = ready && pressed;
     }
-    let front = ctx.memory(|m| m.layer_ids().filter(|l| l.order == layer.order && m.areas().is_visible(l)).last().is_none_or(|l| l == layer));
-    let seen = !viewport_hidden(ctx) && ctx.input(|i| i.focused) && (layer.order == egui::Order::Background || front);
-    let mut ready = on.drawn(ctx, seen);
-    on.work = work(app);
-    ready &= on.stood(vec![button.rect]);
-    if ctx.input(|i| i.pointer.any_pressed()) {
-        pressed = ready;
-    }
-    ctx.data_mut(|d| d.insert_temp(key, (id, on, ready, pressed)));
     if !button.clicked() {
-        return false;
+        Press::No
+    } else if injected(app) {
+        Press::Asks
+    } else if !agents {
+        Press::Sends
+    } else if !ctx.input(|i| i.pointer.any_click()) {
+        Press::Asks
+    } else if answers {
+        Press::Sends
+    } else {
+        Press::No
     }
-    // (A click that an agent's input makes isn't the owner's.)
-    let mouse = by_mouse(ctx) && !(app.driven && app.agents_input);
-    app.send_clicked = mouse && ready && pressed;
-    app.send_clicked || !mouse
 }
 
-/// Before the owner's `id` sends a message an agent wrote or changed by anything but a click on its
-/// Send: the question, which names whom it goes to and its subject. Its yes is for the message as it
-/// was asked about; one that changed since is asked about anew.
+/// Runs what a button that sends does, as [`send_pressed`] judged it.
+pub(crate) fn send(app: &mut MailApp, press: Press, id: &str, params: Value) -> Result<Value, String> {
+    match press {
+        Press::No => Ok(Value::Null),
+        // (A message has more to ask: who it goes to, and whether it can be Encrypted.)
+        Press::Sends if id.starts_with("compose.") => {
+            app.send_clicked = true;
+            app.run(id, params)
+        }
+        Press::Sends => app.execute(id, params),
+        Press::Asks => match send_question(app, id, &params) {
+            Some(asked) => asked,
+            None => ask(app, id, params),
+        },
+    }
+}
+
+/// Whether the command, as it is given, mails something to somebody (and doesn't only open the dialog
+/// that will).
+pub(crate) fn mails(app: &MailApp, id: &str, params: &Value) -> bool {
+    /// They reach out to the web, and write to nobody.
+    const WEB: [&str; 5] = ["ui.downloadPictures", "ui.retryPictures", "ui.joinMeeting", "ui.reportProblem", "category.addToOutlook"];
+    !WEB.contains(&id)
+        && matches!(agent::classify(&app.session, id, params), agent::Access::Owner(Class::Send) | agent::Access::Asked(Class::Send))
+        && crate::dialogs::input_dialog(id, params).is_none()
+}
+
+/// What a command that mails something is about.
+fn about(params: &Value, id: &str) -> Vec<Item> {
+    let of: fn(u64) -> Item = if id.starts_with("calendar.") { Item::Event } else { Item::Message };
+    let one = ["id", "event"].into_iter().filter_map(|key| params.get(key).and_then(Value::as_u64));
+    let many = params.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64);
+    one.chain(many).map(of).collect()
+}
+
+/// Before the owner's `id` mails something, by whatever button, key or menu: the question, when an agent
+/// started or changed what goes and no click on its Send was let through ([`send_pressed`]), or when it is
+/// an agent's input that sends. The yes to a message is for it as it was asked about.
 pub(crate) fn send_question(app: &mut MailApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
-    let sends = id == "compose.send" || id == "compose.sendLater" && params.get("at").is_some_and(|at| !at.is_null());
-    if !sends || std::mem::take(&mut app.send_clicked) {
+    let (clicked, answer) = (std::mem::take(&mut app.send_clicked), std::mem::take(&mut app.send_answer));
+    if !mails(app, id, params) {
+        return None;
+    }
+    let injected = injected(app);
+    if !matches!(id, "compose.send" | "compose.sendLater") {
+        let asks = injected || !answer && about(params, id).into_iter().any(|item| is_agents(app, item));
+        return asks.then(|| ask(app, id, params.clone()));
+    }
+    let written = app.session.compose_named(params).cloned();
+    if clicked && !injected {
+        // (What it asks besides, and Send Anyway, is for the message as it was clicked on.)
+        app.send_yes = written.map(Box::new);
         return None;
     }
     let changed = tl!("Nothing was done: what you were asked about has changed since. Ask again.");
-    if let Some(asked) = &app.send_yes {
-        match app.session.compose_named(params) {
-            Some(c) if crate::dialogs::same_message(asked, c) => return None,
-            Some(c) if c.id == asked.id => app.status(changed),
+    if let Some(asked) = app.send_yes.as_deref() {
+        let same = written.as_ref().is_some_and(|c| crate::dialogs::same_message(asked, c));
+        if same && !injected {
+            return None;
+        }
+        if answer {
+            let another = written.as_ref().is_none_or(|c| c.id != asked.id);
+            app.status(changed);
             // (Another message is in front now, or none: the yes wasn't for it.)
-            _ => {
-                app.status(changed);
+            if another {
                 return Some(Err(changed.to_string()));
             }
         }
     }
-    let c = agents_message(app, params)?.clone();
+    (injected || written.is_some_and(|c| c.agent_started)).then(|| ask(app, id, params.clone()))
+}
+
+/// Asks the owner before `id` mails something: whom a message goes to and its subject, or what the command
+/// does as an agent's question says it.
+fn ask(app: &mut MailApp, id: &str, params: Value) -> Result<Value, String> {
     let shown = |text: &str| text.chars().map(|ch| if ch.is_control() { ' ' } else { ch }).collect::<String>();
-    let mut text = tl!("An agent or a script wrote or changed this message. Send it?").to_string();
-    for (label, line) in [(tl!("To"), &c.to), (tl!("Cc"), &c.cc), (tl!("Bcc"), &c.bcc), (tl!("Subject"), &c.subject)] {
-        if !line.trim().is_empty() {
-            text.push_str(&format!("\n\n{}", crate::i18n::with_reason(label, &shown(line))));
+    let mut params = if params.is_object() { params } else { json!({}) };
+    let message = app.session.compose_named(&params).filter(|_| matches!(id, "compose.send" | "compose.sendLater")).cloned();
+    let mut text = if message.as_ref().is_some_and(|c| c.agent_started) {
+        tl!("An agent or a script wrote or changed this message. Send it?").to_string()
+    } else {
+        let what = match agent::check(&app.session, id, &params, &[]) {
+            Verdict::Ask(_, what) => what,
+            _ => id.to_string(),
+        };
+        crate::i18n::fmt(tl!("An agent wants to {what}."), &[("what", shown(&what).chars().take(agent::MAX_QUESTION).collect::<String>().trim())])
+    };
+    if let Some(c) = &message {
+        for (label, line) in [(tl!("To"), &c.to), (tl!("Cc"), &c.cc), (tl!("Bcc"), &c.bcc), (tl!("Subject"), &c.subject)] {
+            if !line.trim().is_empty() {
+                text.push_str(&format!("\n\n{}", crate::i18n::with_reason(label, &shown(line))));
+            }
         }
     }
-    let mut params = if params.is_object() { params.clone() } else { json!({}) };
     // (Send Later takes the message in front only, which is held to the yes by its id.)
-    if id == "compose.send" {
+    if let Some(c) = message.as_ref().filter(|_| id == "compose.send") {
         params["compose"] = json!(c.id);
     }
-    let mut ask = crate::dialogs::Question::new(tl!("Send This Message?"), text, tl!("Send"), json!({"compose": c.id}));
-    ask.message = Some(Box::new(c));
+    let with = message.as_ref().map_or(json!({}), |c| json!({"compose": c.id}));
+    let mut ask = crate::dialogs::Question::new(tl!("Send This Message?"), text, tl!("Send"), with);
+    if message.is_none() {
+        ask.title = tl!("An Agent Is Asking").to_string();
+        ask.action = tl!("Yes").to_string();
+    }
+    ask.message = message.map(Box::new);
     let dialog = crate::dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) };
     let asked = app.ask_in(Some(dialog), "confirm");
     app.question_by_hand = None;
-    Some(asked)
+    asked
 }
 
-/// Why an agent's command doesn't bring up `dialog`: a button or a key of it runs what that agent,
-/// calling it, would be asked about or refused. `None` outside an agent's command, too.
+/// Why an agent's command doesn't bring up `dialog`. It brings up those that change nothing whatever is
+/// pressed in them. Any other only when it was allowed all that the dialog's buttons and keys run, something
+/// that needs the owner among it; and none that works on a message the owner has written in. `None` outside
+/// an agent's command, too.
 pub(crate) fn dialog_refused(app: &MailApp, dialog: &crate::dialogs::Dialog) -> Option<String> {
     let allow = app.session.agent.as_deref()?;
-    let (id, _) = dialog.runs(app).into_iter().find(|(id, params)| !matches!(agent::check(&app.session, id, params, allow), Verdict::Run))?;
-    Some(refused_for(id))
+    let runs = dialog.runs(app);
+    let (first, _) = runs.first()?;
+    let may = |allow: &[Class], (id, params): &(&str, Value)| matches!(agent::check(&app.session, id, params, allow), Verdict::Run);
+    if let Some((id, _)) = runs.iter().find(|run| !may(allow, run)) {
+        return Some(refused_for(id));
+    }
+    let writes = |id: &str| ["compose.", "insert.", "edit."].iter().any(|group| id.starts_with(group));
+    let owners = app.session.all_composing().any(|c| c.owner_changed);
+    (runs.iter().all(|run| may(&[], run)) || owners && runs.iter().any(|(id, _)| writes(id))).then(|| refused_for(first))
 }
 
 fn refused_for(id: &str) -> String {
     let what = if agent::access(id).is_some_and(|access| access != agent::Access::Never) {
-        format!("which needs the owner: call `{id}` itself, and the owner is asked")
+        format!("which changes something: call `{id}` itself (the owner is asked where that needs them)")
     } else {
         "which is the owner's alone".to_string()
     };
@@ -826,11 +981,10 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         _ => Class::Input,
     };
     let owner = app.windows.dialog_for;
-    let writing: Vec<_> = app.session.all_composing().cloned().collect();
+    let before = (!READS.contains(&id)).then(|| Before::now(app));
     let asked_before = asks(app);
-    // (A draft it brings in from a file is one it wrote, whatever the file says of it.)
-    let drafts = |app: &MailApp| app.session.mailbox.messages.values().filter(|m| m.draft && !m.agent_started).map(|m| m.id).collect::<Vec<_>>();
-    let kept = id.starts_with("file.import").then(|| drafts(app));
+    // (Mail it brings in from a file is its own, whatever the file says of it, and may become a draft.)
+    let newest = id.starts_with("file.import").then(|| app.session.mailbox.messages.keys().next_back().copied().unwrap_or(0));
     app.brought.refused = None;
     let r = app.execute(id, params);
     // (Not every command looks whether its dialog came up.)
@@ -838,9 +992,17 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         Some(why) if r.is_ok() => Err(why),
         _ => r,
     };
-    mark_changed(app, &writing);
-    if let Some(kept) = kept {
-        for id in drafts(app).into_iter().filter(|id| !kept.contains(id)) {
+    if let Some(before) = before {
+        mark_changed(app, &before);
+    }
+    if id == "ui.eventWindow" {
+        let windows: Vec<u64> = app.windows.numbers().into_iter().map(|(id, _)| id).collect();
+        windows.into_iter().for_each(|id| touch(app, Item::Window(id)));
+    }
+    mark_windows(app);
+    if let Some(newest) = newest {
+        let brought: Vec<u64> = app.session.mailbox.messages.keys().copied().filter(|id| *id > newest).collect();
+        for id in brought {
             if let Ok(m) = app.session.mailbox.message_mut(id) {
                 m.agent_started = true;
             }

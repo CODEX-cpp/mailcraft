@@ -423,6 +423,8 @@ mod security_fixtures_tests;
 mod security_tests;
 mod send_later;
 mod send_receive;
+#[cfg(test)]
+mod send_routes_tests;
 mod send_warnings;
 #[cfg(test)]
 mod send_warnings_tests;
@@ -2896,6 +2898,8 @@ pub struct MailApp {
     pub(crate) brought: agent_gate::Brought,
     /// The owner's mouse pressed Send for the command that runs next ([`agent_gate::send_pressed`]).
     pub(crate) send_clicked: bool,
+    /// The command that runs next is the owner's yes to a question.
+    pub(crate) send_answer: bool,
     /// The message an agent wrote or changed that the owner said yes to sending, as it was asked about.
     pub(crate) send_yes: Option<Box<mailcraft_engine::Compose>>,
     /// The first close to the tray is being explained ([`close_to_tray`]).
@@ -3317,6 +3321,7 @@ impl MailApp {
             question_seen: Default::default(),
             brought: Default::default(),
             send_clicked: false,
+            send_answer: false,
             send_yes: None,
             tray_asks: false,
             said_no: Default::default(),
@@ -3749,7 +3754,8 @@ impl MailApp {
         if let Some(refused) = encryption::refused_when_driven(self, id, &params) {
             return Err(refused);
         }
-        // A message an agent wrote or changed goes by a click on its Send, or by a yes of its own.
+        // What an agent wrote or changed is mailed by a click on its Send, or by a yes of its own; and nothing
+        // is by an agent's input alone.
         if let Some(ask) = agent_gate::send_question(self, id, &params) {
             return ask;
         }

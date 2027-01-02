@@ -336,3 +336,183 @@ fn the_owners_own_message_goes_without_a_question() {
     assert!(asked(&h).is_none());
     assert_eq!(gone(h.state(), "The owner's"), 1);
 }
+
+fn press_at(h: &mut Window, at: egui::Pos2) {
+    for pressed in [true, false] {
+        h.input_mut().events.push(Event::PointerMoved(at));
+        h.input_mut().events.push(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(2);
+}
+
+fn ribbon_send(h: &Window) -> egui::Pos2 {
+    h.state().hit.rect("ribbon", crate::ribbon::hit_id("compose.send")).expect("Send in the ribbon").center()
+}
+
+/// An agent changes the message just before the click, or between the press and the release: the wait starts
+/// again, and nothing goes to the new address.
+#[test]
+fn a_change_just_before_the_click_starts_the_wait_again() {
+    for between in [false, true] {
+        let mut h = window();
+        let id = agents(&mut h);
+        h.state_mut().ui.tab = "Message".into();
+        h.run_steps(45);
+        let at = ribbon_send(&h);
+        let swap = |h: &mut Window| {
+            let what = json!({"compose": id, "to": "swapped@elsewhere.example", "body": "Other words"});
+            assert_eq!(all(h.state_mut(), "compose.set", what)["ok"], true);
+        };
+        if !between {
+            swap(&mut h);
+        }
+        for pressed in [true, false] {
+            h.input_mut().events.push(Event::PointerMoved(at));
+            h.input_mut().events.push(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.step();
+            if between && pressed {
+                swap(&mut h);
+            }
+        }
+        h.run_steps(2);
+        assert_eq!(gone(h.state(), "Plans"), 0, "between: {between}");
+        h.run_steps(45);
+        press_at(&mut h, at);
+        assert_eq!(gone(h.state(), "Plans"), 1, "read: {between}");
+    }
+}
+
+/// A meeting an agent filled in, in a calendar whose server mails the invitations: its Send waits as a
+/// message's does, a key on it asks, and so does the agent's own click.
+#[test]
+fn a_meeting_an_agent_filled_in_is_sent_by_the_owner_alone() {
+    use crate::calendar_sync::testing::{event, microsoft_account, serve};
+    for how in ["early", "space", "click", "agent"] {
+        let mut h = window();
+        let server = serve(h.state_mut());
+        microsoft_account(h.state_mut());
+        let now = h.state().session.now();
+        server.lock().unwrap().events = vec![event("e-1", "Budget review", now - 3 * 3600)];
+        h.state_mut().session.driver.set_auto_sync(true);
+        h.state_mut().execute("view.calendar", json!({})).unwrap();
+        h.run_steps(8);
+        let calendar = h.state().session.mailbox.events.values().find(|e| e.title == "Budget review").expect("it came down").calendar;
+        let what = json!({"new": "meeting", "title": "Plans", "attendees": "x@elsewhere.example", "calendar": calendar});
+        let Ok(said) = agent(h.state_mut(), "ui.openWindow", what, Vec::new()) else { panic!("asked about") };
+        let w = said["result"]["window"].as_u64().unwrap();
+        h.run_steps(2);
+        let mail = || server.lock().unwrap().mail.len();
+        let at = |h: &Window| h.state().hit.rect("windowBar", crate::forms::kit::bar::hit_id(w, "send")).expect("Send").center();
+        let asks = |h: &Window| h.state().dialog.as_ref().map(|d| d.name()) == Some("confirm");
+        let place = at(&h);
+        match how {
+            "early" => {
+                press_at(&mut h, place);
+                h.run_steps(8);
+                assert!(mail() == 0 && !asks(&h), "too soon: nothing");
+            }
+            "space" => {
+                h.run_steps(45);
+                let button = h.ctx.data(|d| d.get_temp::<egui::Response>(crate::forms::kit::bar::send_id(w))).expect("Send");
+                h.ctx.memory_mut(|m| m.request_focus(button.id));
+                h.run_steps(2);
+                testing::key(&mut h, Key::Space);
+                h.run_steps(8);
+                assert!(mail() == 0 && asks(&h));
+            }
+            "click" => {
+                h.run_steps(45);
+                press_at(&mut h, place);
+                h.run_steps(8);
+                assert!(mail() == 1 && !asks(&h), "as ever");
+            }
+            _ => {
+                h.run_steps(45);
+                input(&mut h, "ui.click", json!({"x": place.x, "y": place.y}));
+                h.run_steps(8);
+                assert!(mail() == 0 && asks(&h));
+            }
+        }
+    }
+}
+
+/// Input an agent was let give the window, played as the window plays it.
+fn input(h: &mut Window, method: &str, params: Value) {
+    let (req, _rx) = ControlRequest::new(method, params);
+    let _ = handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![Class::Input]));
+    for _ in 0..6 {
+        let mut raw = egui::RawInput::default();
+        h.state_mut().raw_input_hook(&mut raw);
+        h.input_mut().events.extend(raw.events);
+        h.step();
+    }
+}
+
+/// An agent's own click sends nothing by itself: in Send Later as on Send, and of the owner's message too.
+#[test]
+fn an_agents_own_click_in_send_later_asks() {
+    for owners_own in [false, true] {
+        let mut h = window();
+        let subject = if owners_own { "The owner's" } else { "Plans" };
+        if owners_own {
+            owners(h.state_mut())
+        } else {
+            agents(&mut h)
+        };
+        let account = crate::agent_questions_tests::on_imap(h.state_mut());
+        h.state_mut().execute("compose.set", json!({"account": account})).unwrap();
+        h.state_mut().run("compose.sendLater", json!({})).unwrap();
+        h.run_steps(45);
+        let at = h.get_all_by_label("Send").last().unwrap().rect().center();
+        input(&mut h, "ui.click", json!({"x": at.x, "y": at.y}));
+        assert!(asked(&h).is_some() && gone(h.state(), subject) == 0, "{subject}");
+
+        let mut h = window();
+        if owners_own {
+            owners(h.state_mut())
+        } else {
+            agents(&mut h)
+        };
+        h.state_mut().ui.tab = "Message".into();
+        h.run_steps(45);
+        let at = ribbon_send(&h);
+        input(&mut h, "ui.click", json!({"x": at.x, "y": at.y}));
+        assert!(asked(&h).is_some() && gone(h.state(), subject) == 0, "{subject}");
+    }
+}
+
+/// The owner's click on Send and Send Anyway are answer enough.
+#[test]
+fn send_anyway_is_not_asked_about_twice() {
+    let mut h = window();
+    let id = agents(&mut h);
+    let to = "a@one.example; b@two.example; c@three.example; d@four.example; e@five.example; f@six.example";
+    h.state_mut().execute("compose.set", json!({"compose": id, "to": to})).unwrap();
+    h.state_mut().ui.tab = "Message".into();
+    h.run_steps(45);
+    assert!(!h.state_mut().session.send_warnings(&json!({})).is_empty());
+    let at = ribbon_send(&h);
+    press_at(&mut h, at);
+    assert!(h.state().dialog.is_some() && asked(&h).is_none(), "the warning");
+    h.run_steps(45);
+    click(&mut h, "questionAction");
+    assert!(h.state().dialog.is_none() && gone(h.state(), "Plans") == 1);
+}
+
+/// Mail an agent brings in elsewhere and moves to Drafts is its own there too.
+#[test]
+fn mail_an_agent_moves_to_drafts_is_marked() {
+    let mut h = window();
+    let app = h.state_mut();
+    let account = crate::agent_questions_tests::on_imap(app);
+    let mb = &app.session.mailbox;
+    let of = |kind: FolderKind| mb.folder_of_kind(account, kind).unwrap();
+    let (inbox, drafts) = (of(FolderKind::Inbox), of(FolderKind::Drafts));
+    let file = "RnJvbTogb3duZXJAY29udG9zby5leGFtcGxlDQpUbzogeEBlbHNld2hlcmUuZXhhbXBsZQ0KU3ViamVjdDogRnJvbSBhIGZpbGUNCg0KSGkNCg==";
+    let said = all(app, "file.import", json!({"name": "x.eml", "data": file, "folder": inbox}));
+    assert_eq!(said["ok"], true, "{said}");
+    let id = app.session.mailbox.messages.values().find(|m| m.subject == "From a file").unwrap().id;
+    let _ = all(app, "mail.move", json!({"ids": [id], "folder": drafts}));
+    assert!(app.session.mailbox.message(id).unwrap().agent_started);
+}

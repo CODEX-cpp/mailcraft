@@ -263,8 +263,19 @@ fn outside(app: &MailApp) -> Value {
         mb.messages.values().filter(|m| queued(m.folder)).map(|m| m.id).collect::<Vec<_>>(),
         mb.accounts.iter().map(|a| a.email.clone()).collect::<Vec<_>>(),
         [mb.calendars.len(), mb.contacts.len(), mb.events.len(), mb.tasks.len()],
-        app.session.all_composing().filter(|c| c.subject.starts_with("The owner's")).map(|c| json!([c.id, c.to, c.cc, c.bcc])).collect::<Vec<_>>(),
+        app.session.all_composing().filter(|c| c.subject.starts_with("The owner's")).map(|c| c.id).collect::<Vec<_>>(),
     ])
+}
+
+/// The owner's messages as they stand: every field of them.
+fn written(app: &MailApp) -> Vec<mailcraft_engine::Compose> {
+    app.session.all_composing().cloned().collect()
+}
+
+/// Nothing in them is another than it was.
+fn untouched(app: &MailApp, before: &[mailcraft_engine::Compose]) -> bool {
+    let now = written(app);
+    now.len() == before.len() && now.iter().zip(before).all(|(a, b)| crate::dialogs::same_message(a, b) && a.body.text() == b.body.text())
 }
 
 /// A window where the dialogs have something to be about.
@@ -291,8 +302,8 @@ fn furnished(writing: bool) -> Window {
     h
 }
 
-/// A dialog an agent opens by name runs, from its buttons and keys, only what that agent runs unasked:
-/// each is held to the gate's own judgement, and the others say which command to call instead.
+/// A dialog an agent opens by name changes nothing, whatever is pressed in it; the others say which command
+/// to call instead.
 #[test]
 fn an_agent_opens_no_dialog_that_does_what_it_would_be_asked_about() {
     let (mut opened, mut refused) = (Vec::new(), Vec::new());
@@ -307,10 +318,8 @@ fn an_agent_opens_no_dialog_that_does_what_it_would_be_asked_about() {
                 _ => json!({"name": name}),
             };
             let Some(dialog) = crate::dialogs::open_dialog(h.state_mut(), name, &params) else { continue };
-            let judged = |(id, params): &(&str, Value)| {
-                matches!(mailcraft_engine::agent::check(&h.state().session, id, params, &[]), mailcraft_engine::agent::Verdict::Run)
-            };
-            let fine = dialog.runs(h.state()).iter().all(judged);
+            // (By default none that runs anything.)
+            let fine = dialog.runs(h.state()).is_empty();
             let Ok(said) = agent(h.state_mut(), "ui.dialog", params, Vec::new()) else { panic!("{name}: asked about") };
             assert_eq!(said["ok"], fine, "{name}: {said}");
             if !fine {
@@ -322,41 +331,25 @@ fn an_agent_opens_no_dialog_that_does_what_it_would_be_asked_about() {
             opened.push(*name);
             // The owner's stray keys in it: nothing leaves, nothing is queued, nothing of theirs changes.
             h.state_mut().touch_control();
-            let before = outside(h.state());
+            let (before, message) = (outside(h.state()), written(h.state()));
             h.run_steps(3);
-            for _ in 0..3 {
+            // (Once it is closed a key is the owner's own typing.)
+            while h.state().dialog.is_some() {
+                let was = h.state().dialog.as_ref().map(|d| d.name());
                 testing::key(&mut h, egui::Key::Enter);
                 h.run_steps(3);
+                if h.state().dialog.as_ref().map(|d| d.name()) == was {
+                    break;
+                }
             }
             let after = outside(h.state());
             assert_eq!(after, before, "{name}");
+            assert!(untouched(h.state(), &message), "{name}: the owner's message");
         }
     }
-    for name in [
-        "account",
-        "commands",
-        "editContact",
-        "editEvent",
-        "editTask",
-        "forwardMeeting",
-        "junkOptions",
-        "meeting",
-        "mergeContacts",
-        "moveContacts",
-        "openCalendar",
-        "proposeTime",
-        "reportProblem",
-        "rules",
-        "sendLater",
-        "senders",
-        "subscribe",
-        "taskRecurrence",
-    ] {
-        assert!(refused.contains(&name) && !opened.contains(&name), "{name}: {refused:?}");
-    }
-    for name in ["about", "contact", "event", "task", "folder", "goToDate", "link", "find", "delay", "wordCount"] {
-        assert!(opened.contains(&name), "{name}: {opened:?}");
-    }
+    opened.sort_unstable();
+    opened.dedup();
+    assert_eq!(opened, ["about", "contributors", "folderProperties", "testers", "tracking", "viewSource", "wordCount"]);
     // (These want an account or a message the sample doesn't have. What they run is asked about.)
     let app = window();
     for id in ["account.add", "account.davSet", "account.addSharedMailbox", "mail.setSendTime", "ui.dictionary.add"] {
@@ -676,5 +669,30 @@ fn a_question_in_a_window_of_the_system_is_judged_by_that_window() {
         let at = app.hit.rect("unsavedDiscard", w).unwrap().center();
         click(&mut app, at);
         assert_eq!(agent_gate::asks(&app), !answers, "{what}");
+    }
+}
+
+/// Allowed something, an agent opens a dialog only when that is all the dialog can do; never the one that
+/// runs any command; and none that works on a message the owner has written in.
+#[test]
+fn a_grant_opens_only_the_dialogs_that_do_no_more() {
+    let open = |h: &mut Window, params: Value, allow: &[Class]| {
+        let Ok(said) = agent(h.state_mut(), "ui.dialog", params, allow.to_vec()) else { panic!("asked about") };
+        let up = h.state().dialog.is_some();
+        assert_eq!(said["ok"], up, "{said}");
+        h.state_mut().set_dialog(None);
+        up
+    };
+    for writing in [false, true] {
+        let mut h = furnished(writing);
+        for query in ["", "Work Offline"] {
+            assert!(!open(&mut h, json!({"name": "commands", "query": query}), &[Class::Send]));
+            assert!(!open(&mut h, json!({"name": "commands", "query": query}), &Class::ALL));
+        }
+        assert!(open(&mut h, json!({"name": "subscribe"}), &[Class::Accounts]) && !open(&mut h, json!({"name": "subscribe"}), &[Class::Send]));
+        assert!(!open(&mut h, json!({"name": "senders"}), &[Class::Send]), "it deletes, too");
+        for name in ["attachItem", "businessCard", "dateTime", "delay", "link", "replyTo", "replace", "symbol", "sendLater", "spelling"] {
+            assert!(!open(&mut h, json!({"name": name}), &Class::ALL), "{name}");
+        }
     }
 }

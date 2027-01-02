@@ -366,7 +366,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   is checked (Send Again of a message held in an Outbox, and meeting requests and their answers,
   are not); the known correspondents are whatever the contacts and Sent Items hold, so an agent
   that adds a contact or moves a message into Sent Items (both safe for agents) makes that address
-  known; and an agent allowed input (`--allow input`) can press any button but a question's.
+  known; and an agent allowed input (`--allow input`) can press most buttons, but no question's, and
+  none of them mails anything without the owner's yes.
 - **A meeting invitation does not rewrite a meeting it isn't about.** An invitation carrying the
   `UID` of a meeting on a local calendar changes or removes it only when it names the same
   organizer (`crates/engine/src/cmd/calendar/invitation.rs`, `same_organizer`); the bar shows the
@@ -740,21 +741,24 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   same way, unless the owner's hand brought up that dialog (`crates/ui-egui/src/agent_gate.rs`:
   `OnScreen`; tests in `agent_answers_tests.rs`, `agent_questions_tests.rs`).
 - **The window's questions are the window's to ask, and the answer is for what they asked about.** An agent
-  opens listed dialogs only by name, and brings up none of these questions that way. Nor does any command of
-  an agent's bring up a dialog with a button or a key that does what that agent would be asked about or
-  refused (`Dialog::runs`, which names every dialog, and `agent_gate::dialog_refused`, by the gate's own
-  judgement). In a meeting's window, which an agent may open filled in, the keys ask before anything is sent,
-  and the Send button sends. A question that comes up by
+  brings up none of these questions by name. By default no command of an agent's brings up a dialog that can
+  change anything; one that was allowed everything a dialog can do may open it, except over a message the owner
+  has written in, and never Search Commands, which runs any command (`Dialog::runs`, which names every dialog
+  and what it runs, and `agent_gate::dialog_refused`). A question that comes up by
   its input or by a page the owner let it open goes by itself, as a no, when nobody answers. Discard is
   for the message it was asked about, as it was written then, and Send unencrypted likewise: one that
   changed meanwhile is asked about anew, and one that is gone leaves nothing to discard
   (`agent_gate.rs`: `OPENS`, `tick`; `dialogs.rs`: `same_message`; tests in `agent_questions_tests.rs`).
-- **A message an agent started or changed doesn't go by a stray key.** It is marked, and its draft with it,
-  and nothing an agent does takes the mark off. Sent with the keyboard it is asked about first: whom it goes
-  to, Bcc too, and its subject, with no answer on Enter and a yes for the message as it was then. A click on
-  Send counts only once the message has been in front for half a second with the button in one place. The
-  owner's own messages that no agent touched are asked about no more than before (`agent_gate.rs`:
-  `mark_changed`, `send_question`, `send_pressed`; tests in `agent_send_tests.rs`).
+- **What an agent started or changed isn't mailed by a stray key or click.** A message is marked, and so are its
+  draft, its copy in the Outbox and the server's copy of a draft changed in both places; nothing an agent does
+  takes the mark off. An appointment's window an agent opened or changed is marked too, and, until MailCraft is
+  closed, an item of the calendar it changed. Every button that mails something has one judge. Pressed with the
+  keyboard for what is marked, it asks first: for a message with whom it goes to, Bcc too, and its subject, with
+  no answer on Enter and a yes for the message as it was then. A click counts only once the button has stood in
+  front in one place for half a second since it came and since the agent's last change. What an agent's input
+  presses is asked about whatever it would mail. What the owner wrote and no agent touched is asked about no more
+  than before (`agent_gate.rs`: `mark_changed`, `send_pressed`, `send_question`; tests in `agent_send_tests.rs`;
+  `send_routes_tests.rs` goes over every command that mails something).
 - **While the owner answers or types a secret, an agent only reads.** While a question is up, an agent's or
   one of the window's own, and while a window has a field for a password, a passphrase, a PIN, a recovery key
   or a private address and for three seconds after, one gate on every request of an agent's lets through the
