@@ -5,10 +5,16 @@
 //! none of them decides where the counter goes on in a way that could end it, or make it meet a
 //! number that is taken.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::{MAX_ID, Mailbox, Pending, Queued};
 use crate::{Action, Id, Message, ModelError};
+
+/// The marks of `m` that say "mail after this number".
+fn marks(m: &Message) -> impl Iterator<Item = Id> {
+    m.follow_up.map(|f| f.after_id).into_iter().chain(m.snooze.map(|z| z.after_id))
+}
 
 /// How many numbers in a row are free where the counter goes on from as a mailbox is opened: more
 /// than one session can use.
@@ -82,11 +88,9 @@ impl Mailbox {
     fn each_named_id(&self, see: &mut dyn FnMut(Id)) {
         fn of_message(m: &Message, see: &mut dyn FnMut(Id)) {
             m.answers.iter().for_each(|a| see(a.message));
-            m.follow_up.iter().for_each(|f| see(f.after_id));
-            if let Some(z) = &m.snooze {
-                see(z.after_id);
-                see(z.from);
-            }
+            marks(m).for_each(&mut *see);
+            m.snooze.iter().for_each(|z| see(z.from));
+            m.moving_out.iter().for_each(|from| see(from.account));
             m.server.iter().filter_map(|s| s.refused_move).for_each(&mut *see);
             if let Some(waiting) = &m.rules_waiting {
                 see(waiting.folder);
@@ -128,7 +132,12 @@ impl Mailbox {
             see(c.copy_account);
             c.base.iter().for_each(|e| see(e.id));
         }
-        self.event_checks.iter().for_each(|c| see(c.event));
+        for c in &self.event_checks {
+            see(c.account);
+            see(c.event);
+            see(c.copy_account);
+            c.base.iter().for_each(|e| see(e.id));
+        }
         for c in &self.contact_changes {
             see(c.account);
             see(c.contact);
@@ -138,16 +147,47 @@ impl Mailbox {
         for c in self.contacts.values() {
             see(c.moved_from);
             see(c.folder);
+            see(c.origin.account);
         }
-        self.events.values().for_each(|e| see(e.calendar));
-        self.tasks.values().filter_map(|t| t.message).for_each(&mut *see);
-        for action in self.rules.iter().flat_map(|r| &r.actions) {
-            if let Action::MoveTo(folder) | Action::CopyTo(folder) = action {
-                see(*folder);
+        for e in self.events.values() {
+            see(e.calendar);
+            see(e.origin.account);
+        }
+        for t in self.tasks.values() {
+            t.message.iter().copied().for_each(&mut *see);
+            see(t.origin.account);
+        }
+        self.calendars.iter().for_each(|c| see(c.origin.account));
+        for r in self.rules.iter().chain(self.rule_gone.iter().filter_map(|g| g.made.as_deref())) {
+            see(r.id);
+            see(r.account);
+            for action in &r.actions {
+                if let Action::MoveTo(folder) | Action::CopyTo(folder) = action {
+                    see(*folder);
+                }
             }
         }
-        self.follow_ups_pending.iter().for_each(|f| see(f.follow_up.after_id));
+        // (What waits for an account's server, or was said by it, when that account is here no more: one
+        // added since is another.)
+        self.rule_gone.iter().for_each(|g| see(g.account));
+        self.task_gone.iter().for_each(|g| see(g.account));
+        self.reminder_actions.iter().for_each(|a| see(a.account));
+        self.dav_said.iter().for_each(|d| see(d.account));
+        self.shared_task_lists.keys().copied().for_each(&mut *see);
+        if let crate::LocalTasks::SendTo(account) = self.local_tasks {
+            see(account);
+        }
+        self.sent_copies_unwanted.iter().for_each(|(account, ..)| see(*account));
+        self.sent_drafts_left.iter().chain(&self.refused_copies).for_each(|(account, ..)| see(*account));
+        for f in &self.follow_ups_pending {
+            see(f.account);
+            see(f.follow_up.after_id);
+        }
         for a in &self.accounts {
+            for k in &a.snoozes_kept {
+                see(k.snooze.after_id);
+                see(k.snooze.from);
+            }
             [a.shared_of, a.archive_of, a.snoozed_folder].into_iter().flatten().for_each(&mut *see);
         }
         let came = &self.from_file;
@@ -193,6 +233,37 @@ impl Mailbox {
         }
         self.start_counter(from);
         from - 1
+    }
+
+    /// What waits for a reply, or for mail of its conversation, waits for mail with a number above the newest
+    /// there was: that number, when it is `first` or above it, where the counter goes on from, is none that
+    /// was given, and becomes the new one of the newest message up to it (`moved`: old and new). How many.
+    pub(super) fn marks_follow(&mut self, first: Id, moved: &BTreeMap<Id, Id>) -> usize {
+        let mut n = 0;
+        let mut follow = |id: &mut Id| {
+            if *id >= first {
+                *id = moved.range(..=*id).next_back().map_or(first.saturating_sub(1), |(_, new)| *new);
+                n += 1;
+            }
+        };
+        let mut of_message = |m: &mut Message| {
+            m.follow_up.iter_mut().for_each(|f| follow(&mut f.after_id));
+            m.snooze.iter_mut().for_each(|z| follow(&mut z.after_id));
+        };
+        let old = |m: &Message| marks(m).any(|id| id >= first);
+        for id in self.messages.values().filter(|m| old(m)).map(|m| m.id).collect::<Vec<_>>() {
+            if let Some(m) = self.messages.get_mut(&id) {
+                of_message(Arc::make_mut(m));
+            }
+        }
+        for q in &mut self.queued {
+            if let Queued::DeleteMessage { kept: Some(m), .. } = q {
+                of_message(m);
+            }
+        }
+        self.follow_ups_pending.iter_mut().for_each(|f| follow(&mut f.follow_up.after_id));
+        self.accounts.iter_mut().flat_map(|a| &mut a.snoozes_kept).for_each(|k| follow(&mut k.snooze.after_id));
+        n
     }
 
     /// The counter goes on right after what is here, whatever the file said of it.

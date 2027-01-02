@@ -446,3 +446,85 @@ fn a_saved_copy_of_a_files_draft_is_still_the_files() {
         assert_eq!(runs_send(&mut s), Vec::<String>::new(), "{kind:?}");
     }
 }
+
+/// A yes the owner took back, by Undo, Cancel Send or Undo Send, is none any more: what would put the
+/// message in the line to be sent again is asked about when it isn't the owner who does it, a redo and an
+/// undo too. The owner's own Redo and Send go as ever.
+#[test]
+fn a_yes_the_owner_took_back_counts_no_more() {
+    use crate::agent::{Class, Verdict, check};
+    // How the owner takes it back, and what somebody else does then.
+    let ways = [
+        ("compose.send", "edit.undo", "edit.redo"),
+        ("compose.sendLater", "mail.cancelSend", "edit.undo"),
+        ("compose.sendLater", "mail.cancelSend", "compose.send"),
+        ("a wait", "compose.undoSend", "compose.send"),
+    ];
+    for (send, back, again) in ways {
+        let place = Place::new("back");
+        let (mut s, account, _) = in_step(AccountKind::Imap);
+        let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
+        s.mailbox.add_message(letter("Theirs", drafts, account, &json!({"draft": true}))).unwrap();
+        let mut s = place.opened(&json_of(&s.mailbox));
+        let what = format!("{send}, {back}, {again}");
+        let theirs = |s: &Session| s.mailbox.messages.values().find(|m| m.subject == "Theirs").unwrap().id;
+        s.run("mail.editDraft", &json!({"id": theirs(&s)})).unwrap();
+        match send {
+            "a wait" => {
+                s.prefs.undo_send_secs = 10;
+                s.run("compose.send", &json!({})).unwrap();
+            }
+            "compose.sendLater" => _ = s.run(send, &json!({"at": s.now() + 3600})).unwrap(),
+            _ => _ = s.run(send, &json!({})).unwrap(),
+        }
+        let params = if back == "mail.cancelSend" { json!({"id": theirs(&s)}) } else { json!({}) };
+        s.run(back, &params).unwrap();
+        s.prefs.undo_send_secs = 0;
+        assert!(s.mailbox.came_unasked(s.mailbox.message(theirs(&s)).unwrap()), "{what}: a message of the file again");
+        if again == "compose.send" && s.compose.is_none() {
+            s.run("mail.editDraft", &json!({"id": theirs(&s)})).unwrap();
+        }
+        let verdict = check(&s, again, &json!({}), &Class::ALL);
+        assert!(matches!(&verdict, Verdict::Ask(Class::Send, said) if said.contains("came with the file")), "{what}: {verdict:?}");
+        for agent in [true, false] {
+            (s.agent, s.by_owner) = (agent.then(|| Class::ALL.to_vec()), Some(false));
+            assert!(s.run(again, &json!({})).is_err(), "{what}: agent {agent}");
+        }
+        (s.agent, s.by_owner) = (None, None);
+        assert_eq!(runs_send(&mut s), Vec::<String>::new(), "{what}");
+        s.run(again, &json!({})).unwrap();
+        let id = theirs(&s);
+        s.mailbox.message_mut(id).unwrap().send_at = None;
+        assert_eq!(runs_send(&mut s), ["Theirs"], "{what}: the owner's own");
+    }
+}
+
+/// An undo or a redo that puts a message in the line to be sent is a send: an agent needs that right for
+/// it, and the question says what goes to whom. Any other is as it was, and the owner's own always is.
+#[test]
+fn an_undo_that_sends_is_a_send() {
+    use crate::agent::{Class, Verdict, check};
+    let (mut s, account, _) = in_step(AccountKind::Imap);
+    let asks = |s: &Session, id: &str, what: &str| {
+        for allow in [vec![], vec![Class::Delete], Class::ALL.into_iter().filter(|c| *c != Class::Send).collect()] {
+            let verdict = check(s, id, &json!({}), &allow);
+            let said = |said: &str| said.contains("sends “Mine” to bo@example.net") && !said.contains("came with");
+            assert!(matches!(&verdict, Verdict::Ask(Class::Send, text) if said(text)), "{what}, {allow:?}: {verdict:?}");
+        }
+        assert_eq!(check(s, id, &json!({}), &[Class::Send, Class::Delete]), Verdict::Run, "{what}");
+    };
+    sends(&mut s, account, "Mine");
+    s.run("edit.undo", &json!({})).unwrap();
+    asks(&s, "edit.redo", "a Send redone");
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(runs_send(&mut s), ["Mine"]);
+    let id = s.mailbox.messages.values().find(|m| m.subject == "Mine").unwrap().id;
+    s.run("mail.cancelSend", &json!({"id": id})).unwrap();
+    asks(&s, "edit.undo", "a Cancel Send undone");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(runs_send(&mut s), ["Mine"]);
+    // Nothing goes by this one that didn't before.
+    s.run("mail.flag", &json!({"id": id})).unwrap();
+    assert!(s.undo_sends_mail(false).is_empty());
+    assert_eq!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Run);
+}

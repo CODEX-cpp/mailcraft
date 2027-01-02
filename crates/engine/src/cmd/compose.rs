@@ -3227,6 +3227,10 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // The original is marked replied or forwarded once this has gone (#154): from the Outbox when
     // the server has taken it, at once for a local account, which files it as sent.
     m.answers = answers_of(s, &c).or_else(|| c.draft.and_then(|d| s.mailbox.message(d)).and_then(|d| d.answers.clone()));
+    // (What came with a mailbox file still did, and has its yes to go from the Outbox alone: taken back, or
+    // filed, it has none any more.)
+    let came = c.draft.and_then(|d| s.mailbox.message(d)).is_some_and(|d| s.mailbox.mail_came(d));
+    m.goes = (c.unasked || c.came_with_file || came).then_some(queued);
     let id = s.mailbox.add_message(m.clone())?;
     // A draft begun elsewhere and sent here is queued here: it carries MailCraft's marker, as one
     // saved here does, so that it is the owner's to send and never taken for mail the server

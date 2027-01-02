@@ -6364,7 +6364,7 @@ impl Session {
         if crate::undo::accounts_change(to, now) {
             return Some(Class::Accounts);
         }
-        if self.undo_sends_items(redo) {
+        if self.undo_sends_items(redo) || !self.undo_sends_mail(redo).is_empty() {
             return Some(Class::Send);
         }
         // A message the step puts on its way onto another account's server again, or a rule it
@@ -6520,6 +6520,18 @@ impl Session {
         crate::agent::undo_rules_in_outlook(&self.mailbox, &back)
     }
 
+    /// The messages that the next run would send and doesn't now, were the last step undone (or redone,
+    /// `redo`): put back in an Outbox, or held there and no longer so. As they would be then, and whether
+    /// each came with a mailbox file. By the merge the undo runs, on a copy, as [`Session::undo_places`].
+    pub fn undo_sends_mail(&self, redo: bool) -> Vec<(Arc<Message>, bool)> {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
+        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &self.mailbox, self.interface_language);
+        let goes = |mb: &Mailbox, m: &Arc<Message>| mb.is_send_queue(m.folder) && mb.may_go(m);
+        let changed = back.messages.changes(&self.mailbox.messages);
+        let going = changed.into_iter().filter(|(_, now, then)| then.is_some_and(|m| goes(&back, m)) && !now.is_some_and(|m| goes(&self.mailbox, m)));
+        going.filter_map(|(_, _, then)| then.map(|m| (m.clone(), back.mail_came(m)))).collect()
+    }
+
     /// The accounts on whose servers undoing the last step (or redoing, `redo`) puts a message on
     /// its way again: one brought back that waits to be made there and doesn't wait now (#566).
     /// Read off the queue the undo itself makes, by the merge it runs (on a copy, O(n)).
@@ -6563,7 +6575,10 @@ impl Session {
     /// the accounts it puts back don't come first: a yes to those covers this too, as it does a
     /// delete (#566).
     pub fn undo_sends(&self, redo: bool) -> bool {
-        self.undo_sends_items(redo) || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
+        self.undo_sends_items(redo)
+            || !self.undo_sends_mail(redo).is_empty()
+            || !self.undo_places(redo).is_empty()
+            || !self.undo_rules_onto_server(redo).is_empty()
     }
 
     /// Whether undoing the last step (or redoing, `redo`) needs Delete: it takes away contacts and

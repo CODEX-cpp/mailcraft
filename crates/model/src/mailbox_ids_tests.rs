@@ -159,3 +159,126 @@ fn a_mailbox_with_room_goes_on_from_where_it_was() {
     mb.repair();
     assert_eq!(mb.next_id, next + 6);
 }
+
+/// A reminder for when nobody replies, and a snooze, wait for mail that is newer than what was here: that
+/// is the same mail after the mailbox was numbered anew, wherever they are kept.
+#[test]
+fn what_waits_for_newer_mail_still_does_in_a_mailbox_numbered_anew() {
+    use crate::{FollowUp, KeptSnooze, PendingFollowUp, Snooze};
+    let (mut mb, inbox) = mailbox();
+    let account = mb.accounts[0].id;
+    mb.next_id = MAX_ID - 9;
+    let before = mb.add_message(mail("before", 0, inbox)).unwrap();
+    let gone = mb.add_message(mail("gone", 0, inbox)).unwrap();
+    mb.messages.remove(&gone);
+    let follow_up = FollowUp { if_no_reply: true, ..FollowUp::new(9_000_000_000, true, gone) };
+    let snooze = Snooze { until: 9_000_000_000, after_id: gone, from: inbox, ..Default::default() };
+    mb.snooze_messages(&[before], snooze.until, "Snoozed").unwrap();
+    let m = mb.message_mut(before).unwrap();
+    (m.follow_up, m.snooze) = (Some(follow_up), Some(snooze));
+    mb.follow_ups_pending.push(PendingFollowUp { account, message_id: "<a@example.org>".into(), follow_up, since: 0 });
+    mb.accounts[0].snoozes_kept.push(KeptSnooze { message_id: "<b@example.org>".into(), snooze, ..Default::default() });
+    let kept = Box::new(Message { follow_up: Some(follow_up), ..mail("kept", 0, inbox) });
+    mb.queued.push(Queued::DeleteMessage { account, id: "k".into(), kept: Some(kept) });
+    mb.add_message(mail("reply", 0, inbox)).unwrap();
+    mb.repair();
+    let id = |s: &str| mb.messages.values().find(|m| m.subject == s).unwrap().id;
+    let (asked, reply) = (id("before"), id("reply"));
+    assert!(reply < MAX_ID - ROOM, "numbered anew");
+    let m = mb.message(asked).unwrap();
+    let mut marks = vec![m.follow_up.unwrap().after_id, m.snooze.unwrap().after_id];
+    marks.extend(mb.follow_ups_pending.iter().map(|f| f.follow_up.after_id));
+    marks.extend(mb.accounts[0].snoozes_kept.iter().map(|k| k.snooze.after_id));
+    marks.extend(mb.queued.iter().filter_map(|q| match q {
+        Queued::DeleteMessage { kept: Some(m), .. } => m.follow_up.map(|f| f.after_id),
+        _ => None,
+    }));
+    assert!(marks.len() >= 4 && marks.iter().all(|after| (asked..reply).contains(after)), "{marks:?}, {asked}, {reply}");
+    let was = mb.clone();
+    mb.repair();
+    assert!(mb == was, "once");
+}
+
+/// An account added takes no number that something still waiting has of an account that is gone.
+#[test]
+fn a_new_account_is_none_that_the_mailbox_still_names() {
+    use crate::{DavSaid, LocalTasks, Origin, Rule, RuleGone, TaskGone};
+    let names: [(&str, fn(&mut Mailbox, Id)); 13] = [
+        ("a deleted to-do", |mb, account| mb.task_gone.push(TaskGone { account, id: "t".into(), ..Default::default() })),
+        ("a deleted rule", |mb, account| mb.rule_gone.push(RuleGone { account, id: "r".into(), ..Default::default() })),
+        ("a rule deleted while made", |mb, account| {
+            mb.rule_gone.push(RuleGone { made: Some(Box::new(Rule { account, ..Default::default() })), id: "r".into(), ..Default::default() })
+        }),
+        ("a rule", |mb, account| mb.rules.push(Rule { id: 3, account, ..Default::default() })),
+        ("a reminder", |mb, account| mb.reminder_actions.push(crate::remote_reminders::ReminderAction { account, ..Default::default() })),
+        ("what a server said", |mb, account| mb.dav_said.push(DavSaid { account, ..Default::default() })),
+        ("shared lists", |mb, account| _ = mb.shared_task_lists.insert(account, Default::default())),
+        ("where to-dos go", |mb, account| mb.local_tasks = LocalTasks::SendTo(account)),
+        ("a copy to delete", |mb, account| mb.sent_copies_unwanted.push((account, "<a@example.org>".into(), 0))),
+        ("a draft left", |mb, account| mb.sent_drafts_left.push((account, "a".into(), "b".into()))),
+        ("a copy refused", |mb, account| mb.refused_copies.push((account, "a".into(), "b".into()))),
+        ("an event", |mb, account| {
+            mb.add_event(Event { origin: Origin { account, ..Default::default() }, ..Default::default() }).unwrap();
+        }),
+        ("a to-do", |mb, account| _ = mb.add_task(Task { origin: Origin { account, ..Default::default() }, ..Default::default() })),
+    ];
+    for (what, name) in names {
+        let (mut mb, _) = mailbox();
+        let account = mb.next_id + 1;
+        name(&mut mb, account);
+        let mut named = false;
+        mb.each_named_id(&mut |id| named |= id == account);
+        assert!(named, "{what}");
+        mb.count_from_items();
+        assert!(mb.add_account(Account { email: "bo@example.org".into(), ..Default::default() }) > account, "{what}");
+    }
+}
+
+/// Every field with an id in it, of the mailbox and all it is made of, was looked at: is it an item's own
+/// number, one [`Mailbox::each_named_id`] tells of, or harmless? A new one fails here until it is listed.
+/// (Read off the source: an id is an `Id` there.)
+#[test]
+fn every_field_with_an_id_was_decided_on() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().map(|f| f.unwrap().path());
+    let sources = files.filter(|f| f.is_file() && !f.to_string_lossy().ends_with("_tests.rs"));
+    let text: String = sources.map(|f| std::fs::read_to_string(f).unwrap()).collect();
+    let words = |of: &str| of.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>();
+    let mut types: BTreeMap<String, &str> = BTreeMap::new();
+    for part in ["\npub struct ", "\npub enum ", "\npub type "].into_iter().flat_map(|word| text.split(word).skip(1)) {
+        let line = part.lines().next().unwrap();
+        types.insert(words(line).remove(0), if line.ends_with('{') { part.split("\n}").next().unwrap() } else { line });
+    }
+    let (mut seen, mut next, mut found) = (BTreeSet::new(), vec!["Mailbox".to_string()], BTreeSet::new());
+    while let Some(name) = next.pop().filter(|n| types.contains_key(n)) {
+        for of in types[&name].lines().filter(|l| !l.trim_start().starts_with("//")).map(words) {
+            if of.iter().any(|w| w == "Id") {
+                found.insert(format!("{name}.{}", of.iter().find(|w| *w != "pub").unwrap()));
+            }
+            next.extend(of.into_iter().filter(|w| types.contains_key(w) && seen.insert(w.clone())));
+        }
+    }
+    let decided = [OWN, TOLD, HARMLESS].iter().flat_map(|l| l.split_whitespace()).map(String::from).collect();
+    assert_eq!(found.symmetric_difference(&decided).collect::<Vec<_>>(), Vec::<&String>::new(), "look at it, then list it (or take it off)");
+}
+
+/// An item's own number.
+const OWN: &str = "Account.id Calendar.id Contact.id ContactFolder.id Event.id Folder.id JournalEntry.id Message.id Note.id Rule.id
+    SearchFavorite.id Task.id";
+const TOLD: &str = "Account.archive_of Account.shared_of Account.snoozed_folder Action.CopyTo Action.MoveTo Answers.message
+    Contact.folder Contact.moved_from ContactChange.account ContactChange.contact ContactChange.folder DavSaid.account Event.calendar
+    EventChange.account EventChange.copy_account EventChange.event EventCheck.account EventCheck.copy_account EventCheck.event
+    FollowUp.after_id FromFile.contacts FromFile.events FromFile.rules FromFile.tasks LocalTasks.SendTo MovingOut.account Mailbox.contact_place
+    Mailbox.refused_copies Mailbox.sent_copies_unwanted Mailbox.sent_drafts_left Mailbox.task_place Message.original_placed
+    Message.sent_kept_by Message.sent_moved_from Origin.account Pending.account Pending.message Pending.to PendingFollowUp.account
+    Queued.CopyMessage Queued.account Queued.from Queued.message ReminderAction.account Rule.account RuleGone.account RuleWaiting.rule
+    RulesWaiting.folder ServerMessage.refused_move SharedTaskLists.SharedTaskLists Snooze.after_id Snooze.from Task.message TaskGone.account";
+/// Where an item lies, which is repaired as the mailbox is opened; the counter and the limits by it; lists of
+/// what there is; what is kept for an account's categories, junk and Favorites; and what isn't saved.
+const HARMLESS: &str = "Change.Change Chunk.Chunk Id.Id ClearMarker.account ContactFolder.account ContactFolder.parent Folder.account Folder.parent
+    FromFile.before Mailbox.account_categories Mailbox.account_order Mailbox.categories_found Mailbox.category_renames
+    Mailbox.category_sweeps Mailbox.category_writes Mailbox.contacts Mailbox.default_account_id Mailbox.events
+    Mailbox.gone_with_folders Mailbox.journal Mailbox.junk_accounts Mailbox.local_categories Mailbox.mail_from_file
+    Mailbox.moved_across Mailbox.next_id Mailbox.notes Mailbox.own_lists_began Mailbox.server_categories Mailbox.synced_categories
+    Mailbox.tasks Mailbox.tasks_awaiting_message Message.account Message.folder Messages.chunks
+    SearchFavorite.folder ServerFavorites.account ServerFavorites.folders";

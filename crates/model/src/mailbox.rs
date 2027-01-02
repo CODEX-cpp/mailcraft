@@ -7082,6 +7082,7 @@ impl Mailbox {
         let sane = |id: &Id| *id <= MAX_ID;
         let came = self.from_file.before;
         let most = self.settle_counter();
+        let first = self.next_id;
         /// Give items whose key is in `range`, or 0, which stands for none, a new one; the new one of each.
         /// (All taken out before any is put back, so a new key never lands on one still to move.)
         fn rehome<T: Clone>(map: &mut BTreeMap<Id, Arc<T>>, range: impl std::ops::RangeBounds<Id>, next: &mut Id) -> Vec<(Id, Id)> {
@@ -7113,7 +7114,7 @@ impl Mailbox {
         // (The messages as the others, in their own map: only what is changed is written.)
         let big: Vec<Id> = self.messages.range(..1).chain(self.messages.range(most + 1..)).map(|(k, _)| *k).collect();
         let taken: Vec<_> = big.iter().filter_map(|k| Some((*k, self.messages.remove(k)?))).collect();
-        let mut messages: HashMap<Id, Id> = HashMap::new();
+        let mut messages: BTreeMap<Id, Id> = BTreeMap::new();
         for (old, v) in taken {
             self.messages.insert(*next, v);
             if old != 0 {
@@ -7139,6 +7140,7 @@ impl Mailbox {
                 *id = *new;
             }
         };
+        let follow_message = |id: &mut Id| *id = messages.get(id).copied().unwrap_or(*id);
         for change in &mut self.event_changes {
             follow(&events, &mut change.event);
         }
@@ -7150,12 +7152,12 @@ impl Mailbox {
         }
         for op in &mut self.pending {
             if let Pending::Move { message, .. } = op {
-                follow(&messages, message);
+                follow_message(message);
             }
         }
         for q in &mut self.queued {
             match q {
-                Queued::CopyMessage { copy: message, .. } | Queued::PlaceMessage { message, .. } => follow(&messages, message),
+                Queued::CopyMessage { copy: message, .. } | Queued::PlaceMessage { message, .. } => follow_message(message),
                 // (What is put back under a number none was given takes a new one.)
                 Queued::DeleteMessage { kept: Some(m), .. } if !sane(&m.id) => m.id = 0,
                 Queued::DeleteMessage { .. } | Queued::DeleteFolder { .. } => {}
@@ -7209,6 +7211,7 @@ impl Mailbox {
             }
         }
         let rekeyed = misnamed.len()
+            + self.marks_follow(first, &messages)
             + rekey(&mut self.contacts, |c| &mut c.id)
             + rekey(&mut self.events, |e| &mut e.id)
             + rekey(&mut self.tasks, |t| &mut t.id)

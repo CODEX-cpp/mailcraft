@@ -234,12 +234,15 @@ pub(crate) fn sends_held(s: &Session, id: &str, params: &Value) -> bool {
 }
 
 /// Whether command `id` sends a message that came with a mailbox file and that the owner never let go,
-/// held or not: written again from Drafts, or a copy of one in Sent Items.
+/// held or not: written again from Drafts, or a copy of one in Sent Items; or puts one back in the line to
+/// be sent.
 pub(crate) fn sends_unasked(s: &Session, id: &str, params: &Value) -> bool {
     let came = |m: Option<Id>| m.and_then(|m| s.mailbox.message(m)).is_some_and(|m| s.mailbox.came_unasked(m));
     match id {
         "mail.sendAgain" => came(p::message_strict(params).ok().flatten().or(s.reading())),
         "compose.send" | "compose.sendLater" => s.compose_named(params).is_some_and(|c| c.unasked || came(c.draft)),
+        // (A yes the owner took back, or one to sending it then, is none to this.)
+        "edit.undo" | "edit.redo" => s.undo_sends_mail(id == "edit.redo").iter().any(|(_, came)| *came),
         _ => false,
     }
 }

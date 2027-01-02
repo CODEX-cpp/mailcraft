@@ -976,7 +976,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         return paste_access(s, params);
     }
     // What came with a mailbox file goes by the owner's word alone, whatever was allowed in advance.
-    if let Access::Owner(c) | Access::Asked(c) = base
+    let class = match base {
+        Access::Owner(c) | Access::Asked(c) => Some(c),
+        _ => matches!(id, "edit.undo" | "edit.redo").then_some(Class::Send),
+    };
+    if let Some(c) = class
         && crate::cmd::from_file::asks_owner(s, id, params)
     {
         return Access::Asked(c);
@@ -3758,6 +3762,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 } else {
                     does.push(format!("puts the categories back as they were{rules_made}"));
                 }
+            }
+            // Send for a message: it is in the line to be sent again.
+            let going = s.undo_sends_mail(redo);
+            for (m, _) in going.iter().take(3) {
+                let to: Vec<String> = m.recipients().map(|r| r.email.clone()).collect();
+                does.push(format!("sends {} to {}", quoted(&m.subject), if to.is_empty() { "nobody".to_string() } else { some(&to, 12) }));
+            }
+            if going.len() > 3 {
+                does.push(format!("sends {}", plural(going.len() - 3, "{n} more message", "{n} more messages")));
             }
             if !places.is_empty() {
                 // Send for a message (#566): it waits again to be made on another account's server.
