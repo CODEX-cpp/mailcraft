@@ -1214,14 +1214,13 @@ fn a_meeting_asked_for_by_another_zones_clock_is_shown_with_it() {
     assert_eq!(starts(&a, "Planning").as_deref(), Some("2026-10-15T20:00:00"));
 }
 
-/// A yes is by the zones the question was asked by: an agent's `view.timeZone` runs while the
+/// A yes is by the zones the question was asked by: the owner can choose another for the calendar while the
 /// question is up, and the computer can be carried to another zone, seen by a frame or not.
 #[test]
 fn a_yes_makes_no_meeting_once_a_time_zone_changed() {
     let changes: [fn(&mut MailApp); 3] = [
         |a| {
-            let (now, _) = agent(a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
-            assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(true)));
+            a.execute("view.timeZone", json!({"zone": "Asia/Tokyo"})).unwrap();
         },
         |a| a.session.clock.zone = mailcraft_time::Zone::named("America/Los_Angeles"),
         |a| {
@@ -1240,6 +1239,23 @@ fn a_yes_makes_no_meeting_once_a_time_zone_changed() {
         assert!(r["error"].as_str().is_some_and(|e| e.contains("time zone") && e.contains("Ask the owner again")), "{r}");
         assert_eq!(starts(&a, "Planning"), None);
     }
+}
+
+/// Nor does an agent change the zone under its own question: it only reads while one is up, and the
+/// meeting is made by the clock the question named.
+#[test]
+fn an_agent_changes_no_time_zone_while_its_question_is_up() {
+    let mut a = in_new_york();
+    let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+    assert!(now.is_none());
+    let (zone, asked) = (a.session.zone_key(), a.asking.front().unwrap().what.clone());
+    let (now, _) = agent(&mut a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
+    assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(false)));
+    assert_eq!((a.session.zone_key(), a.asking.len()), (zone, 1));
+    assert_eq!(a.asking.front().unwrap().what, asked);
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert_eq!(starts(&a, "Planning").as_deref(), Some("2026-10-16T09:00:00"));
 }
 
 /// A yes is checked and run by one zone, and the calendar follows the computer's again after it.
