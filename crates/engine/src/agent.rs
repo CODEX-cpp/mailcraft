@@ -5197,23 +5197,10 @@ pub(crate) fn sends_events(before: &Mailbox, after: &Mailbox) -> bool {
     new_sends(before, after).next().is_some()
 }
 
-/// Whether `now` would be sent as something else than `was`: to others, with another subject, text or files.
-/// (What is kept outside memory in one of them and not in the other is no difference.)
-fn sent_otherwise(was: &mailcraft_model::Message, now: &mailcraft_model::Message) -> bool {
-    let heads = |m: &mailcraft_model::Message| (m.from.clone(), m.reply_to.clone(), m.to.clone(), m.cc.clone(), m.bcc.clone(), m.subject.clone());
-    let same_file = |(a, b): (&mailcraft_model::Attachment, &mailcraft_model::Attachment)| {
-        (&a.name, &a.mime, a.size()) == (&b.name, &b.mime, b.size()) && (!a.is_loaded() || !b.is_loaded() || a.data == b.data)
-    };
-    let same_text = was.body_is_kept() || now.body_is_kept() || was.body == now.body;
-    heads(was) != heads(now)
-        || !same_text
-        || was.attachments.len() != now.attachments.len()
-        || !was.attachments.iter().zip(&now.attachments).all(same_file)
-}
-
 /// The messages that go in `after` and didn't in `before`, go sooner, or go as something else
-/// ([`sent_otherwise`]): in a folder mail is sent from, held by nothing, with an earlier time to go or none. Whatever made the one of the other, a command, an undo or a
-/// redo, it sends them: the one rule for each.
+/// ([`crate::undo::outbox::sent_otherwise`]): in a folder mail is sent from, held by nothing, with an
+/// earlier time to go or none. Whatever made the one of the other, a command, an undo or a redo, it sends
+/// them: the one rule for each.
 pub(crate) fn put_on_their_way(before: &Mailbox, after: &Mailbox) -> Vec<std::sync::Arc<mailcraft_model::Message>> {
     // (None: as soon as mail is sent.)
     let goes = |mb: &Mailbox, m: &mailcraft_model::Message| (mb.is_send_queue(m.folder) && mb.may_go(m)).then(|| m.send_at.unwrap_or(i64::MIN));
@@ -5221,7 +5208,7 @@ pub(crate) fn put_on_their_way(before: &Mailbox, after: &Mailbox) -> Vec<std::sy
     changed
         .filter_map(|(_, was, now)| {
             let (then, now) = (goes(after, now?)?, now?);
-            let same = was.is_some_and(|m| goes(before, m).is_some_and(|at| then >= at) && !sent_otherwise(m, now));
+            let same = was.is_some_and(|m| goes(before, m).is_some_and(|at| then >= at) && !crate::undo::outbox::sent_otherwise(m, now));
             (!same).then(|| now.clone())
         })
         .collect()

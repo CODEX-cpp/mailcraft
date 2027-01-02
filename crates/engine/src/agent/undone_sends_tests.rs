@@ -252,15 +252,90 @@ fn what_waits_is_not_changed_for_an_agent_unasked() {
     }
 }
 
-/// A text brought in from where it is kept is the same message.
+/// What is kept outside memory is told by its hash: brought in it is the same message, and anything else, of
+/// whatever length, is another.
 #[test]
-fn a_text_brought_in_is_no_change_to_what_waits() {
-    let mut s = session();
-    let id = waiting(&mut s, None, "");
-    let mut before = s.mailbox.clone();
-    s.mailbox.message_mut(id).unwrap().body.text = "Hello".into();
-    assert_eq!(put_on_their_way(&before, &s.mailbox).len(), 1, "another text");
-    let kept = mailcraft_model::KeptBody { text: Some(mailcraft_model::ContentRef { sha256: [1; 32], len: 5 }), ..Default::default() };
-    before.message_mut(id).unwrap().kept = Some(Box::new(kept));
-    assert!(put_on_their_way(&before, &s.mailbox).is_empty());
+fn what_waits_is_the_same_only_when_that_can_be_told() {
+    let kept = |of: &str| mailcraft_model::ContentRef { sha256: crate::words::sha256(of.as_bytes()), len: of.len() as u64 };
+    let asked = |was: &dyn Fn(&mut Message), now: &dyn Fn(&mut Message)| {
+        let mut s = session();
+        let id = waiting(&mut s, None, "");
+        was(s.mailbox.message_mut(id).unwrap());
+        let before = s.mailbox.clone();
+        now(s.mailbox.message_mut(id).unwrap());
+        let (there, back) = (put_on_their_way(&before, &s.mailbox).len(), put_on_their_way(&s.mailbox, &before).len());
+        assert_eq!(there, back, "one way as the other");
+        there == 1
+    };
+    let text = |m: &mut Message, of: &str| (m.kept, m.body.text) = (None, of.into());
+    let text_kept = |m: &mut Message, of: &str| {
+        m.body.text.clear();
+        m.kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(kept(of)), ..Default::default() }));
+    };
+    let html_kept = |m: &mut Message, of: &str| {
+        m.body.html = None;
+        m.kept = Some(Box::new(mailcraft_model::KeptBody { html: Some(kept(of)), ..Default::default() }));
+    };
+    assert!(!asked(&|m| text_kept(m, "Hello"), &|m| text(m, "Hello")));
+    assert!(asked(&|m| text_kept(m, "Jello"), &|m| text(m, "Hello")));
+    assert!(asked(&|m| text_kept(m, "Jello"), &|m| text_kept(m, "Hello")));
+    assert!(asked(&|m| text(m, "Jello"), &|m| text(m, "Hello")));
+    assert!(!asked(&|m| html_kept(m, "<p>"), &|m| m.body.html = Some("<p>".into())));
+    assert!(asked(&|m| html_kept(m, "<b>"), &|m| m.body.html = Some("<p>".into())));
+    let file = |m: &mut Message, of: &str, here: bool| {
+        let bytes = if here { of.as_bytes().to_vec() } else { Vec::new() };
+        let mut a = mailcraft_model::Attachment::new("a.txt", "text/plain", bytes);
+        a.kept = (!here).then(|| kept(of));
+        m.attachments = vec![a];
+    };
+    assert!(!asked(&|m| file(m, "Hello", false), &|m| file(m, "Hello", true)));
+    assert!(asked(&|m| file(m, "Jello", false), &|m| file(m, "Hello", true)), "of the same size");
+    assert!(asked(&|m| file(m, "Jello", false), &|m| file(m, "Hello", false)));
+}
+
+/// How it is sent counts as what is sent, Sign and Encrypt above all; the owner's marks don't. (No command
+/// changes Sign or Encrypt of a message that waits.)
+#[test]
+fn how_what_waits_is_sent_is_not_changed_unasked() {
+    type Change = (&'static str, fn(&mut Message));
+    let sent: [Change; 15] = [
+        ("sign", |m| m.sign = Some(true)),
+        ("sign_with", |m| m.sign_with = serde_json::from_value(json!({"format": "smime", "fingerprint": "AB".repeat(32), "label": "Ada"})).unwrap()),
+        ("unsigned_at_send", |m| m.unsigned_at_send = true),
+        ("encrypt", |m| m.encrypt = Some(true)),
+        ("encrypt_with", |m| {
+            m.encrypt_with = Some(mailcraft_model::encrypting::Encryption {
+                format: mailcraft_model::digital_signature::SignatureFormat::Smime,
+                recipients: Vec::new(),
+                own_address: String::new(),
+            })
+        }),
+        ("blind_sent", |m| m.blind_sent = vec!["di@example.net".into()]),
+        ("bcc", |m| m.bcc = vec![Address::new("", "di@example.net")]),
+        ("reply_to", |m| m.reply_to = vec![Address::new("", "di@example.net")]),
+        ("importance", |m| m.importance = mailcraft_model::Importance::High),
+        ("read_receipt", |m| m.read_receipt = true),
+        ("delivery_receipt", |m| m.delivery_receipt = true),
+        ("in_reply_to", |m| m.in_reply_to = "two@example.net".into()),
+        ("references", |m| m.references = vec!["two@example.net".into()]),
+        ("headers", |m| m.headers = vec![("X-Note".into(), "1".into())]),
+        ("original", |m| m.original = mailcraft_model::Original::new(b"Subject: x".to_vec())),
+    ];
+    let marks: [Change; 4] = [
+        ("read", |m| m.read = true),
+        ("flag", |m| m.flag = mailcraft_model::FlagStatus::Flagged),
+        ("categories", |m| m.categories = vec!["Work".into()]),
+        ("pinned", |m| m.pinned = true),
+    ];
+    for (changes, asked) in [(&sent[..], 1), (&marks[..], 0)] {
+        for (what, change) in changes {
+            let mut s = session();
+            let id = waiting(&mut s, None, "");
+            let before = s.mailbox.clone();
+            change(s.mailbox.message_mut(id).unwrap());
+            // (As an undo takes it off, and as a redo puts it on.)
+            assert_eq!(put_on_their_way(&s.mailbox, &before).len(), asked, "{what} taken off");
+            assert_eq!(put_on_their_way(&before, &s.mailbox).len(), asked, "{what} put on");
+        }
+    }
 }
